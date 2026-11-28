@@ -30,16 +30,26 @@ data class Usuario(
     }
     private fun periodoActual(): String {
         val hoy = LocalDate.now()
-        val corte = diaReinicio.coerceIn(1, 31)
-        val periodo = if (modo == "manual" || hoy.dayOfMonth >= corte) YearMonth.from(hoy)
+        if (modo == "manual") return YearMonth.from(hoy).toString()
+
+        // Si el día elegido no existe en este mes (por ejemplo, 31 en febrero),
+        // el corte se hace el último día del mes.
+        val corte = diaReinicio.coerceIn(1, YearMonth.from(hoy).lengthOfMonth())
+        val periodo = if (hoy.dayOfMonth >= corte) YearMonth.from(hoy)
                       else YearMonth.from(hoy).minusMonths(1)
         return periodo.toString()
     }
     fun reiniciar() = archivar(periodoActual())
     private fun archivar(nuevo: String) {
-        mesActual?.let { mensual[it] = MesGuardado(
-            "${totalMinutos()/60}.${(totalMinutos()%60).toString().padStart(2,'0')}", cursos
-        ) }
+        mesActual?.let { periodo ->
+            // En modo manual puede haber más de un reinicio dentro del mismo
+            // mes. Acumular evita que el siguiente reinicio borre el anterior.
+            val minutosAnteriores = mensual[periodo]?.let { minutos(it.tiempo) } ?: 0
+            val total = minutosAnteriores + totalMinutos()
+            mensual[periodo] = MesGuardado(
+                "${total / 60}.${(total % 60).toString().padStart(2, '0')}", cursos
+            )
+        }
         historial.clear()
         mesActual = nuevo
     }
@@ -56,7 +66,7 @@ internal fun tiempoTexto(s: String): String {
 }
 internal fun mesTexto(key: String): String = try {
     val ym = YearMonth.parse(key)
-    val nombre = ym.month.getDisplayName(java.time.format.TextStyle.FULL, Locale("es"))
+    val nombre = ym.month.getDisplayName(java.time.format.TextStyle.FULL, Locale.forLanguageTag("es"))
     "$nombre de ${ym.year}"
 } catch (_: Exception) { key }
 

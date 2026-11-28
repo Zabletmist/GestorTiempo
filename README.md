@@ -27,9 +27,12 @@ y luego conserva los cambios en preferencias de Android. Así se incorpora el ar
 Los datos se guardan después en el almacenamiento privado de Android. La opción de respaldo
 abre el selector de documentos de Android para guardar una copia JSON en una ubicación elegida.
 
-**Importante:** Android asigna almacenamiento privado a cada instalación. Para llevar
-datos de una instalación anterior, hay que exportarlos/importarlos; esta primera versión
-mantiene una copia local y no solicita permisos de almacenamiento.
+**Importante:** Android asigna almacenamiento privado a cada instalación. Esta versión
+permite exportar respaldos, pero todavía no incluye una opción para importar/restaurar
+uno desde la interfaz. Para cargar datos antiguos en una instalación nueva, reemplaza
+`app/src/main/assets/DBTP.json` por el respaldo antes de compilar e instalar por primera
+vez. Si la aplicación ya creó su archivo privado `DBTP.json`, cambiar el asset no lo
+sobrescribe. La aplicación no solicita permisos generales de almacenamiento.
 
 ## Compilar con GitHub Actions desde Android
 

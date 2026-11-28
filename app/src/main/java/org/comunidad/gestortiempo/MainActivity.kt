@@ -54,6 +54,7 @@ private fun GestorTiempo(repo: Repositorio) {
     var activo by remember { mutableStateOf<Usuario?>(null) }
     var escala by remember { mutableFloatStateOf(repo.escala()) }
     var mensaje by remember { mutableStateOf("") }
+    var mensajeCursos by remember { mutableStateOf("") }
     var dialogo by remember { mutableStateOf<String?>(null) }
     var seleccionado by remember { mutableIntStateOf(-1) }
     var nombreInput by remember { mutableStateOf("") }
@@ -62,6 +63,9 @@ private fun GestorTiempo(repo: Repositorio) {
     var cursos by remember { mutableStateOf("") }
     var dia by remember { mutableStateOf("1") }
     var modoTemporal by remember { mutableStateOf("automatico") }
+    var editHoras by remember { mutableStateOf("") }
+    var editMinutos by remember { mutableStateOf("") }
+    var errorEdicion by remember { mutableStateOf("") }
     val ctx = LocalContext.current
     val exportarRespaldo = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("application/json")
@@ -189,7 +193,7 @@ private fun GestorTiempo(repo: Repositorio) {
                                 }, modifier = Modifier.weight(3f), colors = ButtonDefaults.buttonColors(containerColor = Superficie)) {
                                     Text(u.nombre, modifier = Modifier.fillMaxWidth(), color = Texto)
                                 }
-                                Button(onClick = { dialogo = u.nombre }, modifier = Modifier.weight(1f),
+                                Button(onClick = { dialogo = "usuario:${u.nombre}" }, modifier = Modifier.weight(1f),
                                     colors = ButtonDefaults.buttonColors(containerColor = Rojo)) { Text("Borrar") }
                             }
                         }
@@ -200,7 +204,14 @@ private fun GestorTiempo(repo: Repositorio) {
                         val u = activo
                         titulo("Bienvenido/a ${u?.nombre.orEmpty()}")
                         Spacer(Modifier.height(24.dp))
-                        boton("Actualizar estadísticas") { horas = ""; mins = ""; cursos = u?.cursos?.toString() ?: "0"; mensaje = ""; pantalla = Pantalla.ACTUALIZAR }
+                        boton("Actualizar estadísticas") {
+                            horas = ""
+                            mins = ""
+                            cursos = u?.cursos?.toString() ?: "0"
+                            mensaje = ""
+                            mensajeCursos = ""
+                            pantalla = Pantalla.ACTUALIZAR
+                        }
                         boton("Ver estadísticas") { mensaje = ""; pantalla = Pantalla.VER }
                         boton("Historial mensual") { mensaje = ""; pantalla = Pantalla.HISTORIAL }
                         boton("Opciones") { modoTemporal = u?.modo ?: "automatico"; dia = u?.diaReinicio?.toString() ?: "1"; mensaje = ""; pantalla = Pantalla.OPCIONES }
@@ -231,10 +242,16 @@ private fun GestorTiempo(repo: Repositorio) {
                         campo(cursos, { cursos = it.filter(Char::isDigit) }, "Cursos bíblicos", true)
                         boton("Guardar cursos") {
                             val c = cursos.toIntOrNull()
-                            if (c == null) mensaje = "Escribe solo un número"
-                            else { u.cursos = c; guardarActivo(); mensaje = "Cursos bíblicos actualizados" }
+                            if (c == null) mensajeCursos = "Escribe solo un número"
+                            else {
+                                u.cursos = c
+                                guardarActivo()
+                                mensajeCursos = "Cursos bíblicos actualizados"
+                            }
                         }
-                        aviso()
+                        if (mensajeCursos.isNotBlank()) {
+                            Text(mensajeCursos, color = MoradoClaro, fontSize = (13 * escala).sp)
+                        }
                         boton("Volver", true) { volver() }
                         boton("Salir", true) { (ctx as? ComponentActivity)?.finish() }
                     }
@@ -298,12 +315,13 @@ private fun GestorTiempo(repo: Repositorio) {
                     Pantalla.OPCIONES -> {
                         val u = activo!!
                         titulo("Opciones de reinicio")
-                        subtitulo(if (modoTemporal == "manual") "Modo actual: Manual (tú decides cuándo reiniciar)"
-                                  else "Modo actual: Automático (el día ${u.diaReinicio} de cada mes)")
+                        subtitulo(if (modoTemporal == "manual")
+                            "Modo seleccionado: Manual (tú decides cuándo reiniciar)"
+                            else "Modo seleccionado: Automático")
                         subtitulo("El total nunca se pierde: al reiniciar queda guardado en el historial mensual.")
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            boton("Automático", modifier = Modifier.weight(1f)) { modoTemporal = "automatico"; u.modo = modoTemporal }
-                            boton("Manual", modifier = Modifier.weight(1f)) { modoTemporal = "manual"; u.modo = modoTemporal }
+                            boton("Automático", modifier = Modifier.weight(1f)) { modoTemporal = "automatico" }
+                            boton("Manual", modifier = Modifier.weight(1f)) { modoTemporal = "manual" }
                         }
                         subtitulo("Día del mes en que se reinicia (solo modo automático)")
                         campo(dia, { dia = it.filter(Char::isDigit) }, "Día (1-31)", true)
@@ -327,7 +345,13 @@ private fun GestorTiempo(repo: Repositorio) {
 
     if (dialogo != null) {
         val d = dialogo!!
-        val titulo = when (d) { "editar" -> "Editar registro"; "borrar-registro" -> "Borrar registro"; "reiniciar" -> "Reiniciar mes"; else -> "Eliminar usuario" }
+        val usuarioAEliminar = d.takeIf { it.startsWith("usuario:") }?.removePrefix("usuario:")
+        val titulo = when (d) {
+            "editar" -> "Editar registro"
+            "borrar-registro" -> "Borrar registro"
+            "reiniciar" -> "Reiniciar mes"
+            else -> "Eliminar usuario"
+        }
         AlertDialog(
             onDismissRequest = { dialogo = null },
             title = { Text(titulo) },
@@ -343,7 +367,7 @@ private fun GestorTiempo(repo: Repositorio) {
                     }
                     "borrar-registro" -> Text("¿Eliminar este registro?")
                     "reiniciar" -> Text("¿Reiniciar ahora? El total actual quedará guardado en el historial mensual y empezarás un período nuevo en cero.")
-                    else -> Text("¿Eliminar a $d? Se perderá su historial.")
+                    else -> Text("¿Eliminar a ${usuarioAEliminar.orEmpty()}? Se perderá su historial.")
                 }
             },
             confirmButton = {
@@ -363,9 +387,20 @@ private fun GestorTiempo(repo: Repositorio) {
                         }
                         "borrar-registro" -> { activo!!.historial.removeAt(seleccionado); guardarActivo(); dialogo = null }
                         "reiniciar" -> { activo!!.reiniciar(); guardarActivo(); mensaje = "Mes reiniciado y guardado en el historial"; dialogo = null }
-                        else -> { repo.guardar(usuarios.filterNot { it.nombre == d }); refrescar(); dialogo = null }
+                        else -> {
+                            val nombre = usuarioAEliminar.orEmpty()
+                            repo.guardar(usuarios.filterNot { it.nombre == nombre })
+                            refrescar()
+                            dialogo = null
+                        }
                     }
-                }) { Text(when (d) { "borrar-registro" -> "Borrar"; "editar" -> "Guardar"; else -> "Confirmar" }) }
+                }) {
+                    Text(when (d) {
+                        "borrar-registro" -> "Borrar"
+                        "editar" -> "Guardar"
+                        else -> if (usuarioAEliminar != null) "Eliminar" else "Confirmar"
+                    })
+                }
             },
             dismissButton = { TextButton(onClick = { dialogo = null }) { Text("Cancelar") } }
         )
