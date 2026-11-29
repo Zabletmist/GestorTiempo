@@ -1,0 +1,4 @@
+<resources>
+    <string name="app_name">Gestor de Tiempo</string>
+    <string name="widget_desc">Tiempo del mes y cronómetro de predicación</string>
+</resources>
