@@ -17,9 +17,27 @@ android {
         versionName = "1.0"
     }
 
+    // Llave propia: así cada APK nuevo se instala encima del anterior sin borrar los datos.
+    // La llave llega por variables de entorno (GitHub Actions); si faltan, se usa la de depuración.
+    val archivoLlave = System.getenv("KEYSTORE_FILE")
+    if (archivoLlave != null && File(archivoLlave).exists()) {
+        signingConfigs {
+            create("propia") {
+                storeFile = File(archivoLlave)
+                storePassword = System.getenv("KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("KEY_ALIAS")
+                keyPassword = System.getenv("KEY_PASSWORD")
+            }
+        }
+    }
+
     buildTypes {
+        debug {
+            signingConfigs.findByName("propia")?.let { signingConfig = it }
+        }
         release {
             isMinifyEnabled = false
+            signingConfigs.findByName("propia")?.let { signingConfig = it }
         }
     }
     compileOptions {

@@ -20,7 +20,22 @@ jobs:
         with:
           gradle-version: 8.9
 
-      - name: Compilar APK debug
+      - name: Preparar la llave de firma
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/gestortiempo.jks"
+          else
+            echo "::warning::Falta el secreto KEYSTORE_BASE64: el APK se firma con una llave temporal y no podrá actualizar la versión instalada."
+          fi
+
+      - name: Compilar APK
+        env:
+          KEYSTORE_FILE: ${{ runner.temp }}/gestortiempo.jks
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: gradle assembleDebug --no-daemon
 
       - name: Subir el APK

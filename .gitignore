@@ -4,3 +4,7 @@ build/
 *.zip
 local.properties
 .idea/
+*.jks
+*.keystore
+llave-base64.txt
+SECRETOS*.txt

@@ -45,6 +45,14 @@ queda como artefacto.
 GitHub Actions compila un APK debug al hacer `push` a `main` (o con **Run workflow**). El APK queda en el
 artefacto de la ejecución. En local: JDK 17 y Gradle 8.9, `gradle assembleDebug`.
 
+## Firma del APK
+
+Para que cada versión nueva se instale **encima** de la anterior (sin desinstalar ni perder datos) todos los APK
+deben ir firmados con la misma llave. La llave no está en el repositorio: se guarda como secretos de GitHub
+(`KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD`) y el workflow la usa al compilar. Sin esos
+secretos el APK se firma con una llave temporal y avisa con una advertencia. Guarda una copia de la keystore
+fuera de GitHub: si se pierde, las actualizaciones futuras no se podrán instalar sobre las anteriores.
+
 ## Identificadores
 
 - Application ID: `com.zabletmist.gestortiempo`
