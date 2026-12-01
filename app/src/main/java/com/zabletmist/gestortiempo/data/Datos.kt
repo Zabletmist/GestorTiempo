@@ -65,6 +65,9 @@ interface GestorDao {
     @Query("SELECT cantidad FROM cursos WHERE mes = :mes")
     fun cursos(mes: String): Flow<Int?>
 
+    @Query("SELECT cantidad FROM cursos WHERE mes = :mes")
+    suspend fun cursosActual(mes: String): Int?
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun guardarCursos(cursos: Cursos)
 

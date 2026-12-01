@@ -9,8 +9,11 @@ import android.content.Intent
 import android.os.SystemClock
 import android.view.View
 import android.widget.RemoteViews
+import android.util.Log
+import com.zabletmist.gestortiempo.data.AjustesPrefs
 import com.zabletmist.gestortiempo.data.AppDatabase
-import com.zabletmist.gestortiempo.ui.formatear
+import com.zabletmist.gestortiempo.dominio.formatear
+import com.zabletmist.gestortiempo.dominio.porcentajeMeta
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -23,7 +26,7 @@ class ResumenWidget : AppWidgetProvider() {
         val pendiente = goAsync()
         CoroutineScope(Dispatchers.IO).launch {
             try {
-                refrescar(context.applicationContext)
+                refrescarSeguro(context.applicationContext)
             } finally {
                 pendiente.finish()
             }
@@ -33,14 +36,12 @@ class ResumenWidget : AppWidgetProvider() {
     override fun onReceive(context: Context, intent: Intent) {
         super.onReceive(context, intent)
         if (intent.action == ACCION_INICIAR) {
-            val prefs = context.getSharedPreferences("ajustes", Context.MODE_PRIVATE)
-            if (prefs.getLong("inicio", 0L) == 0L) {
-                prefs.edit().putLong("inicio", System.currentTimeMillis()).apply()
-            }
+            val prefs = AjustesPrefs(context)
+            if (prefs.inicioCronometro == null) prefs.inicioCronometro = System.currentTimeMillis()
             val pendiente = goAsync()
             CoroutineScope(Dispatchers.IO).launch {
                 try {
-                    refrescar(context.applicationContext)
+                    refrescarSeguro(context.applicationContext)
                 } finally {
                     pendiente.finish()
                 }
@@ -54,7 +55,16 @@ class ResumenWidget : AppWidgetProvider() {
         /** Pide actualizar todos los widgets (se llama desde la app al cambiar datos). */
         fun actualizar(contexto: Context) {
             val app = contexto.applicationContext
-            CoroutineScope(Dispatchers.IO).launch { refrescar(app) }
+            CoroutineScope(Dispatchers.IO).launch { refrescarSeguro(app) }
+        }
+
+        /** Un fallo del widget (por ejemplo, base de datos ocupada) no debe cerrar la app. */
+        private suspend fun refrescarSeguro(app: Context) {
+            try {
+                refrescar(app)
+            } catch (e: Exception) {
+                Log.w("ResumenWidget", "No se pudo actualizar el widget", e)
+            }
         }
 
         private suspend fun refrescar(app: Context) {
@@ -64,15 +74,15 @@ class ResumenWidget : AppWidgetProvider() {
 
             val mes = YearMonth.now()
             val total = AppDatabase.obtener(app).dao().total(mes.atDay(1).toEpochDay(), mes.atEndOfMonth().toEpochDay())
-            val prefs = app.getSharedPreferences("ajustes", Context.MODE_PRIVATE)
-            val meta = prefs.getInt("meta", 0)
-            val inicio = prefs.getLong("inicio", 0L)
+            val prefs = AjustesPrefs(app)
+            val meta = prefs.leer().metaHoras
+            val inicio = prefs.inicioCronometro
 
             val vistas = RemoteViews(app.packageName, R.layout.widget_resumen)
             vistas.setTextViewText(R.id.w_total, formatear(total))
             vistas.setTextViewText(
                 R.id.w_meta,
-                if (meta > 0) "Meta: ${(total * 100L / (meta * 60L)).coerceAtMost(999)}% de $meta h" else "Tiempo del mes",
+                if (meta > 0) "Meta: ${porcentajeMeta(total, meta)}% de $meta h" else "Tiempo del mes",
             )
 
             val abrirApp = PendingIntent.getActivity(
@@ -81,7 +91,7 @@ class ResumenWidget : AppWidgetProvider() {
             )
             vistas.setOnClickPendingIntent(R.id.w_raiz, abrirApp)
 
-            if (inicio > 0) {
+            if (inicio != null) {
                 vistas.setViewVisibility(R.id.w_crono, View.VISIBLE)
                 vistas.setChronometer(
                     R.id.w_crono,

@@ -1,62 +1,51 @@
-# Gestor del Tiempo de Predicación — Kotlin
+# GestorTiempo
 
-Migración inicial de Python + Kivy a Kotlin + Jetpack Compose.
+App Android para llevar el tiempo de predicación. Kotlin + Jetpack Compose + Room.
 
-El código está separado en `Modelo.kt`, `Repositorio.kt` y `MainActivity.kt` para distinguir
-la lógica de datos, la persistencia y la interfaz.
+## Qué hace
 
-## Incluye
+- **Tiempo:** registra horas y minutos de cualquier día (hoy, ayer u otra fecha), con edición y borrado con "Deshacer".
+- **Cronómetro:** cuenta la salida aunque cierres la app y la guarda al terminar. También se controla desde el widget.
+- **Meta mensual:** barra de progreso y cálculo de cuánto hacer en cada salida según los días que elijas.
+- **Cursos bíblicos** por mes y **resumen** para copiar o compartir.
+- **Revisitas:** nombre, dirección, nota, próxima visita y estudio bíblico.
+- **Progreso:** año de servicio (septiembre a agosto), gráfica por mes y comparación con el mes anterior.
+- **Recordatorio** de fin de mes, **tema** oscuro / claro / del sistema y **tamaño de letra** ajustable.
+- **Respaldo:** exportar e importar todos los datos en un archivo de texto.
 
-- Creación, selección y eliminación de usuarios.
-- Registro diario de horas y minutos.
-- Edición y eliminación de registros.
-- Cursos bíblicos.
-- Estadísticas del período actual.
-- Historial mensual y copia de resúmenes al portapapeles.
-- Reinicio automático o manual del período.
-- Ajuste persistente del tamaño de texto.
-- Exportación del respaldo JSON mediante el selector de archivos de Android.
-- Flujo de GitHub Actions para generar un APK debug.
+## Datos
 
-## Datos y compatibilidad
+Todo se guarda en una base de datos Room privada de la app (sin JSON). El respaldo es un archivo de texto
+(`GESTOR-TIEMPO 1`, una línea por dato). Al importar se valida cada línea, se muestra un resumen y se
+reemplazan los datos de forma atómica; un archivo vacío o dañado no borra nada.
 
-La aplicación conserva el formato JSON de siete elementos que utilizaba `DBTP.json`.
-En la primera ejecución copia `app/src/main/assets/DBTP.json` al almacenamiento privado
-de la aplicación. También lee `configuracion.json` para recuperar el tamaño de texto inicial
-y luego conserva los cambios en preferencias de Android. Así se incorpora el archivo de datos incluido en el proyecto original.
-Los datos se guardan después en el almacenamiento privado de Android. La opción de respaldo
-abre el selector de documentos de Android para guardar una copia JSON en una ubicación elegida.
+## Arquitectura
 
-**Importante:** Android asigna almacenamiento privado a cada instalación. Esta versión
-permite exportar respaldos, pero todavía no incluye una opción para importar/restaurar
-uno desde la interfaz. Para cargar datos antiguos en una instalación nueva, reemplaza
-`app/src/main/assets/DBTP.json` por el respaldo antes de compilar e instalar por primera
-vez. Si la aplicación ya creó su archivo privado `DBTP.json`, cambiar el asset no lo
-sobrescribe. La aplicación no solicita permisos generales de almacenamiento.
+Tres capas; cada regla vive en un solo lugar:
 
-## Compilar con GitHub Actions desde Android
+- `dominio/` — lógica pura de Kotlin, sin Android: formato (`Formato`), progreso del año (`Progreso`), meta y
+  salidas restantes (`Meta`), texto del resumen (`Resumen`), próximo recordatorio (`Recordatorios`),
+  ajustes (`Modelos`, `AjustesMapa`) y los límites de datos (`Limites`). Es lo que se prueba.
+- `data/` — entidades, DAO y base Room, `AjustesPrefs` (preferencias y cronómetro) y `Respaldo` (formato de texto).
+- `ui/` — pantallas Compose. `MainViewModel` solo coordina; `Inicio*`, `HojaTiempo`, `Ajustes`, `Revisitas`,
+  `Progreso`, `Raiz`, `Tema` y `Util` (componentes compartidos).
+- `Recordatorio.kt` y `ResumenWidget.kt` — notificación de fin de mes y widget.
 
-1. Crea un repositorio nuevo en GitHub.
-2. Sube el contenido de este proyecto a la rama `main` (no subas la carpeta contenedora ZIP).
-3. Abre la pestaña **Actions** del repositorio.
-4. Selecciona **Compilar APK Android** y pulsa **Run workflow**.
-5. Cuando termine, abre la ejecución y descarga el artefacto `gestor-tiempo-apk`.
-6. Dentro encontrarás `app-debug.apk`.
+Para cambiar un límite (por ejemplo, el máximo de horas de meta) se edita `dominio/Limites.kt`: la interfaz,
+el respaldo y el ViewModel lo usan desde ahí.
 
-También se compila automáticamente al hacer `push` a `main`.
+## Pruebas
 
-## Compilar localmente
+`gradle testDebugUnitTest` ejecuta las pruebas de `app/src/test` (formato, progreso, meta, recordatorio,
+ajustes y respaldo). En GitHub Actions corren en el trabajo `pruebas`, que no bloquea el APK; su informe
+queda como artefacto.
 
-Requiere JDK 17 y Gradle 8.9 o compatible:
+## Compilar
 
-```bash
-gradle assembleDebug
-```
-
-El APK se genera en `app/build/outputs/apk/debug/app-debug.apk`.
+GitHub Actions compila un APK debug al hacer `push` a `main` (o con **Run workflow**). El APK queda en el
+artefacto de la ejecución. En local: JDK 17 y Gradle 8.9, `gradle assembleDebug`.
 
 ## Identificadores
 
-- Application ID: `org.comunidad.gestortiempo`
-- Versión: `1.0`
-- SDK mínimo: Android 6.0 (API 23)
+- Application ID: `com.zabletmist.gestortiempo`
+- SDK mínimo: Android 8.0 (API 26)

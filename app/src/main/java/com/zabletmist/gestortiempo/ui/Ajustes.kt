@@ -1,5 +1,6 @@
 package com.zabletmist.gestortiempo.ui
 
+import com.zabletmist.gestortiempo.dominio.*
 import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Build
@@ -31,10 +32,10 @@ import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -44,6 +45,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
+import com.zabletmist.gestortiempo.data.Respaldo
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -60,7 +62,7 @@ fun HojaAjustes(
     val contexto = LocalContext.current
     val scope = rememberCoroutineScope()
     var nombre by remember { mutableStateOf(ajustes.nombre) }
-    var textoImportado by remember { mutableStateOf<String?>(null) }
+    var pendiente by remember { mutableStateOf<Respaldo.Datos?>(null) }
 
     val lanzadorPermiso = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
         if (ok) vm.ponerRecordatorio(true)
@@ -91,12 +93,18 @@ fun HojaAjustes(
             scope.launch {
                 val texto = try {
                     withContext(Dispatchers.IO) {
-                        contexto.contentResolver.openInputStream(uri)?.use { it.readBytes().decodeToString() }
+                        contexto.contentResolver.openInputStream(uri)?.use { leerLimitado(it) }
                     }
                 } catch (e: Exception) {
                     null
                 }
-                if (texto == null) onAviso("No se pudo leer el archivo") else textoImportado = texto
+                val datos = texto?.let { Respaldo.leer(it) }
+                when {
+                    texto == null -> onAviso("No se pudo leer el archivo (o es demasiado grande)")
+                    datos == null -> onAviso("Ese archivo no es un respaldo de esta app")
+                    datos.total == 0 -> onAviso("El respaldo no tiene datos válidos; no se cambió nada")
+                    else -> pendiente = datos
+                }
             }
         }
     }
@@ -128,7 +136,7 @@ fun HojaAjustes(
             Etiqueta("Tu nombre")
             OutlinedTextField(
                 value = nombre,
-                onValueChange = { nombre = it.take(40); vm.guardarNombre(nombre) },
+                onValueChange = { nombre = it.take(Limites.NOMBRE_USUARIO_MAX); vm.guardarNombre(nombre) },
                 singleLine = true,
                 textStyle = MaterialTheme.typography.bodyLarge,
                 placeholder = { Text("Sale en el resumen", style = MaterialTheme.typography.bodyLarge) },
@@ -168,8 +176,8 @@ fun HojaAjustes(
             FilaAjuste(
                 etiqueta = "Horas",
                 valor = if (ajustes.metaHoras == 0) "—" else "${ajustes.metaHoras}",
-                onMenos = { vm.cambiarMeta(ajustes.metaHoras - 5) },
-                onMas = { vm.cambiarMeta(ajustes.metaHoras + 5) },
+                onMenos = { vm.cambiarMeta(ajustes.metaHoras - Limites.PASO_META_HORAS) },
+                onMas = { vm.cambiarMeta(ajustes.metaHoras + Limites.PASO_META_HORAS) },
             )
             Spacer(Modifier.height(8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -242,34 +250,65 @@ fun HojaAjustes(
         }
     }
 
-    textoImportado?.let { texto ->
+    pendiente?.let { datos ->
         AlertDialog(
-            onDismissRequest = { textoImportado = null },
+            onDismissRequest = { pendiente = null },
             containerColor = P.superficie,
             title = { Text("¿Importar respaldo?", style = MaterialTheme.typography.titleMedium) },
             text = {
-                Text(
-                    "Se reemplazarán TODOS los datos actuales por los del archivo.",
-                    style = MaterialTheme.typography.bodyMedium,
-                )
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        "Se reemplazarán TODOS los datos actuales por:",
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                    Text(
+                        "• ${datos.registros.size} registros de tiempo\n" +
+                            "• ${datos.cursos.size} meses con cursos bíblicos\n" +
+                            "• ${datos.revisitas.size} revisitas",
+                        style = MaterialTheme.typography.bodyLarge,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    if (datos.invalidas > 0) {
+                        Text(
+                            "Se ignorarán ${datos.invalidas} líneas dañadas o con valores imposibles.",
+                            color = P.peligro,
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                    }
+                }
             },
             confirmButton = {
                 TextButton(onClick = {
-                    textoImportado = null
+                    pendiente = null
                     scope.launch {
-                        val ok = try { vm.importar(texto) } catch (e: Exception) { false }
+                        val ok = try { vm.importar(datos) } catch (e: Exception) { false }
                         if (ok) {
                             nombre = vm.estado.value.ajustes.nombre
                             onAviso("Respaldo importado")
                         } else {
-                            onAviso("Ese archivo no es un respaldo válido")
+                            onAviso("No se pudo importar; tus datos no cambiaron")
                         }
                     }
                 }) { Text("Importar", color = P.peligro, fontSize = 18.sp) }
             },
             dismissButton = {
-                TextButton(onClick = { textoImportado = null }) { Text("Cancelar", color = P.tenue, fontSize = 18.sp) }
+                TextButton(onClick = { pendiente = null }) { Text("Cancelar", color = P.tenue, fontSize = 18.sp) }
             },
         )
     }
+}
+
+/** Lee un archivo de texto como máximo [Respaldo.LIMITE_TEXTO] caracteres; null si es más grande. */
+private fun leerLimitado(entrada: java.io.InputStream): String? {
+    val salida = java.io.ByteArrayOutputStream()
+    val bloque = ByteArray(8192)
+    var total = 0
+    while (true) {
+        val n = entrada.read(bloque)
+        if (n < 0) break
+        total += n
+        if (total > Respaldo.LIMITE_TEXTO) return null
+        salida.write(bloque, 0, n)
+    }
+    return salida.toByteArray().decodeToString()
 }

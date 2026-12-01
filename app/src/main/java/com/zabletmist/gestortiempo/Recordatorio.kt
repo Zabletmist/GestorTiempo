@@ -8,25 +8,16 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import androidx.core.app.NotificationCompat
-import java.time.Instant
-import java.time.YearMonth
-import java.time.ZoneId
+import com.zabletmist.gestortiempo.data.AjustesPrefs
+import com.zabletmist.gestortiempo.dominio.proximoRecordatorio
+import java.time.ZonedDateTime
 
 /** Recordatorio de fin de mes: el último día de cada mes a las 8:00 p. m. */
 object Recordatorio {
     private const val CANAL = "informe"
 
-    private fun proximo(): Long {
-        val zona = ZoneId.systemDefault()
-        val limite = Instant.now().plusSeconds(60)
-        var mes = YearMonth.now()
-        var momento = mes.atEndOfMonth().atTime(20, 0).atZone(zona)
-        if (momento.toInstant().isBefore(limite)) {
-            mes = mes.plusMonths(1)
-            momento = mes.atEndOfMonth().atTime(20, 0).atZone(zona)
-        }
-        return momento.toInstant().toEpochMilli()
-    }
+    private fun proximo(): Long =
+        proximoRecordatorio(ZonedDateTime.now()).toInstant().toEpochMilli()
 
     private fun pendiente(c: Context): PendingIntent = PendingIntent.getBroadcast(
         c, 1, Intent(c, AlarmaReceiver::class.java),
@@ -42,8 +33,7 @@ object Recordatorio {
         c.getSystemService(AlarmManager::class.java).cancel(pendiente(c))
     }
 
-    fun activado(c: Context): Boolean =
-        c.getSharedPreferences("ajustes", Context.MODE_PRIVATE).getBoolean("recordatorio", false)
+    fun activado(c: Context): Boolean = AjustesPrefs(c).leer().recordatorio
 
     fun mostrarNotificacion(c: Context) {
         val nm = c.getSystemService(NotificationManager::class.java)

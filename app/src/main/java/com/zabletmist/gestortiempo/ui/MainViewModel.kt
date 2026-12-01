@@ -6,11 +6,20 @@ import androidx.lifecycle.viewModelScope
 import androidx.room.withTransaction
 import com.zabletmist.gestortiempo.Recordatorio
 import com.zabletmist.gestortiempo.ResumenWidget
+import com.zabletmist.gestortiempo.data.AjustesPrefs
 import com.zabletmist.gestortiempo.data.AppDatabase
 import com.zabletmist.gestortiempo.data.Cursos
 import com.zabletmist.gestortiempo.data.Registro
 import com.zabletmist.gestortiempo.data.Respaldo
 import com.zabletmist.gestortiempo.data.Revisita
+import com.zabletmist.gestortiempo.dominio.Ajustes
+import com.zabletmist.gestortiempo.dominio.Estado
+import com.zabletmist.gestortiempo.dominio.Limites
+import com.zabletmist.gestortiempo.dominio.Progreso
+import com.zabletmist.gestortiempo.dominio.aMapa
+import com.zabletmist.gestortiempo.dominio.anioServicio
+import com.zabletmist.gestortiempo.dominio.calcularProgreso
+import com.zabletmist.gestortiempo.dominio.conMapa
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -20,87 +29,28 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.time.LocalDate
 import java.time.YearMonth
 
-/** Ajustes personales. [dias] usa DayOfWeek: 1 = lunes ... 7 = domingo. */
-data class Ajustes(
-    val nombre: String = "",
-    val metaHoras: Int = 0,
-    val dias: Set<Int> = emptySet(),
-    val recordatorio: Boolean = false,
-    val tamano: Int = 0, // índice en ESCALAS
-    val tema: Int = 0, // 0 = oscuro, 1 = claro, 2 = sistema
-)
-
-data class Estado(
-    val mes: YearMonth = YearMonth.now(),
-    val registros: List<Registro> = emptyList(),
-    val cursos: Int = 0,
-    val ajustes: Ajustes = Ajustes(),
-) {
-    val esMesActual: Boolean get() = mes == YearMonth.now()
-    val totalMinutos: Int get() = registros.sumOf { it.minutos }
-    val diasActivos: Int get() = registros.map { it.fecha }.distinct().size
-    val nombre: String get() = ajustes.nombre.trim()
-}
-
-// ---------- Progreso del año de servicio (septiembre a agosto) ----------
-
-/** El año de servicio se nombra por el año en que termina: sep 2025 – ago 2026 = 2026. */
-fun anioServicio(m: YearMonth): Int = if (m.monthValue >= 9) m.year + 1 else m.year
-
-data class MesTotal(val mes: YearMonth, val minutos: Int, val salidas: Int)
-
-/** Lo que llevas este mes hasta hoy, frente a lo que llevabas el mes pasado a esta misma altura. */
-data class Comparacion(val ahora: Int, val antes: Int)
-
-data class Progreso(
-    val anio: Int = anioServicio(YearMonth.now()),
-    val meses: List<MesTotal> = emptyList(),
-    val comparacion: Comparacion? = null,
-) {
-    val total: Int get() = meses.sumOf { it.minutos }
-    val mejor: MesTotal? get() = meses.filter { it.minutos > 0 }.maxByOrNull { it.minutos }
-    val promedioMensual: Int
-        get() = meses.filter { it.minutos > 0 }.let { if (it.isEmpty()) 0 else it.sumOf { m -> m.minutos } / it.size }
-    val promedioPorSalida: Int
-        get() = meses.sumOf { it.salidas }.let { if (it == 0) 0 else total / it }
-}
-
-private fun calcularProgreso(anio: Int, registros: List<Registro>, mesPasado: List<Registro>): Progreso {
-    val inicio = YearMonth.of(anio - 1, 9)
-    val meses = (0..11).map { i ->
-        val m = inicio.plusMonths(i.toLong())
-        val delMes = registros.filter { it.fecha in m.atDay(1).toEpochDay()..m.atEndOfMonth().toEpochDay() }
-        MesTotal(m, delMes.sumOf { it.minutos }, delMes.map { it.fecha }.distinct().size)
-    }
-    val hoy = LocalDate.now()
-    val comparacion = if (anio == anioServicio(YearMonth.now()) && mesPasado.isNotEmpty()) {
-        val actual = YearMonth.now()
-        Comparacion(
-            ahora = meses.firstOrNull { it.mes == actual }?.minutos ?: 0,
-            antes = mesPasado
-                .filter { LocalDate.ofEpochDay(it.fecha).dayOfMonth <= hoy.dayOfMonth }
-                .sumOf { it.minutos },
-        )
-    } else {
-        null
-    }
-    return Progreso(anio, meses, comparacion)
-}
-
+/**
+ * Estado de la app y eventos de la interfaz. Los cálculos viven en el paquete `dominio`,
+ * los datos en `data`; aquí solo se coordinan.
+ */
 class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val db = AppDatabase.obtener(app)
     private val dao = db.dao()
-    private val prefs = app.getSharedPreferences("ajustes", 0)
+    private val prefs = AjustesPrefs(app)
 
     private val mes = MutableStateFlow(YearMonth.now())
-    private val ajustes = MutableStateFlow(leerAjustes())
-    private val _inicio = MutableStateFlow(leerInicio())
+    private val ajustes = MutableStateFlow(prefs.leer())
+    private val _inicio = MutableStateFlow(prefs.inicioCronometro)
     private val anio = MutableStateFlow(anioServicio(YearMonth.now()))
     private val _pedirTerminar = MutableStateFlow(false)
+    private val cursosMutex = Mutex()
+    private var mesVisto = YearMonth.now()
 
     /** Momento (ms) en que se inició el cronómetro, o null si no está corriendo. */
     val inicioCronometro: StateFlow<Long?> = _inicio
@@ -136,17 +86,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         ) { regs, prev -> calcularProgreso(a, regs, prev) }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), Progreso())
 
-    private fun leerAjustes() = Ajustes(
-        nombre = prefs.getString("nombre", "") ?: "",
-        metaHoras = prefs.getInt("meta", 0),
-        dias = (prefs.getString("dias", "") ?: "").split(",").mapNotNull { it.toIntOrNull() }.toSet(),
-        recordatorio = prefs.getBoolean("recordatorio", false),
-        tamano = prefs.getInt("tamano", 0).coerceIn(0, ESCALAS.size - 1),
-        tema = prefs.getInt("tema", 0).coerceIn(0, 2),
-    )
-
-    private fun leerInicio(): Long? = prefs.getLong("inicio", 0L).takeIf { it > 0 }
-
     private fun refrescarWidget() = ResumenWidget.actualizar(getApplication())
 
     // ---- Navegación entre meses y años ----
@@ -163,6 +102,16 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun anioSiguiente() {
         if (anio.value < anioServicio(YearMonth.now())) anio.value = anio.value + 1
+    }
+
+    /** Al volver a la app: recarga el cronómetro y, si cambió el mes, pasa al mes nuevo. */
+    fun alReanudar() {
+        recargarCronometro()
+        val hoy = YearMonth.now()
+        if (hoy != mesVisto) {
+            if (mes.value == mesVisto) mes.value = hoy
+            mesVisto = hoy
+        }
     }
 
     // ---- Registros de tiempo ----
@@ -187,9 +136,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         refrescarWidget()
     }
 
+    /** Suma o resta cursos al mes que se está viendo. El candado evita perder pulsaciones rápidas. */
     fun cambiarCursos(delta: Int) = viewModelScope.launch {
-        val nuevo = (estado.value.cursos + delta).coerceAtLeast(0)
-        dao.guardarCursos(Cursos(mes.value.toString(), nuevo))
+        val clave = mes.value.toString()
+        cursosMutex.withLock {
+            val nuevo = ((dao.cursosActual(clave) ?: 0) + delta).coerceIn(0, Limites.CURSOS_MAX)
+            dao.guardarCursos(Cursos(clave, nuevo))
+        }
     }
 
     // ---- Revisitas ----
@@ -204,59 +157,58 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     // ---- Ajustes ----
 
-    private fun cambiarAjustes(nuevo: Ajustes) { ajustes.value = nuevo }
-
-    fun guardarNombre(texto: String) {
-        prefs.edit().putString("nombre", texto).apply()
-        cambiarAjustes(ajustes.value.copy(nombre = texto))
+    private fun cambiarAjustes(nuevo: Ajustes) {
+        prefs.guardar(nuevo)
+        ajustes.value = nuevo
     }
 
+    fun guardarNombre(texto: String) =
+        cambiarAjustes(ajustes.value.copy(nombre = texto.take(Limites.NOMBRE_USUARIO_MAX)))
+
     fun cambiarMeta(horas: Int) {
-        val h = horas.coerceIn(0, 300)
-        prefs.edit().putInt("meta", h).apply()
-        cambiarAjustes(ajustes.value.copy(metaHoras = h))
+        cambiarAjustes(ajustes.value.copy(metaHoras = horas.coerceIn(0, Limites.META_MAX_HORAS)))
         refrescarWidget()
     }
 
     fun alternarDia(dia: Int) {
-        val nuevos = ajustes.value.dias.let { if (dia in it) it - dia else it + dia }
-        prefs.edit().putString("dias", nuevos.sorted().joinToString(",")).apply()
-        cambiarAjustes(ajustes.value.copy(dias = nuevos))
+        val dias = ajustes.value.dias
+        cambiarAjustes(ajustes.value.copy(dias = if (dia in dias) dias - dia else dias + dia))
     }
 
-    fun ponerTamano(indice: Int) {
-        prefs.edit().putInt("tamano", indice).apply()
-        cambiarAjustes(ajustes.value.copy(tamano = indice))
-    }
+    fun ponerTamano(indice: Int) =
+        cambiarAjustes(ajustes.value.copy(tamano = indice.coerceIn(0, Limites.NIVELES_TAMANO - 1)))
 
-    fun ponerTema(tema: Int) {
-        prefs.edit().putInt("tema", tema).apply()
-        cambiarAjustes(ajustes.value.copy(tema = tema))
-    }
+    fun ponerTema(tema: Int) =
+        cambiarAjustes(ajustes.value.copy(tema = tema.coerceIn(0, Limites.NIVELES_TEMA - 1)))
 
     fun ponerRecordatorio(activo: Boolean) {
-        prefs.edit().putBoolean("recordatorio", activo).apply()
         cambiarAjustes(ajustes.value.copy(recordatorio = activo))
+        aplicarRecordatorio(activo)
+    }
+
+    private fun aplicarRecordatorio(activo: Boolean) {
         if (activo) Recordatorio.programar(getApplication()) else Recordatorio.cancelar(getApplication())
     }
 
     // ---- Cronómetro ----
 
     fun iniciarCronometro() {
+        // Si ya hay una salida en curso (por ejemplo iniciada desde el widget), no se reinicia.
+        prefs.inicioCronometro?.let { _inicio.value = it; return }
         val ahora = System.currentTimeMillis()
-        prefs.edit().putLong("inicio", ahora).apply()
+        prefs.inicioCronometro = ahora
         _inicio.value = ahora
         refrescarWidget()
     }
 
     fun limpiarCronometro() {
-        prefs.edit().remove("inicio").apply()
+        prefs.inicioCronometro = null
         _inicio.value = null
         refrescarWidget()
     }
 
     /** El widget también puede iniciar el cronómetro: se vuelve a leer al abrir la app. */
-    fun recargarCronometro() { _inicio.value = leerInicio() }
+    fun recargarCronometro() { _inicio.value = prefs.inicioCronometro }
 
     fun solicitarTerminar() { _pedirTerminar.value = true }
 
@@ -265,25 +217,17 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     // ---- Respaldo ----
 
     suspend fun exportar(): String = withContext(Dispatchers.IO) {
-        val a = ajustes.value
         Respaldo.generar(
             dao.todosRegistros(),
             dao.todosCursos(),
             dao.todasRevisitas(),
-            mapOf(
-                "nombre" to a.nombre,
-                "meta" to a.metaHoras.toString(),
-                "dias" to a.dias.sorted().joinToString(","),
-                "tamano" to a.tamano.toString(),
-                "tema" to a.tema.toString(),
-                "recordatorio" to a.recordatorio.toString(),
-            ),
+            ajustes.value.aMapa(),
         )
     }
 
-    /** Reemplaza todos los datos actuales por los del respaldo. Devuelve false si el texto no sirve. */
-    suspend fun importar(texto: String): Boolean = withContext(Dispatchers.IO) {
-        val datos = Respaldo.leer(texto) ?: return@withContext false
+    /** Reemplaza todos los datos actuales por los del respaldo ya validado (todo o nada). */
+    suspend fun importar(datos: Respaldo.Datos): Boolean = withContext(Dispatchers.IO) {
+        if (datos.total == 0) return@withContext false
         db.withTransaction {
             dao.borrarRegistros()
             dao.borrarCursos()
@@ -292,16 +236,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             datos.cursos.forEach { dao.guardarCursos(it) }
             datos.revisitas.forEach { dao.insertarRevisita(it.copy(id = 0)) }
         }
-        val e = prefs.edit()
-        datos.ajustes["nombre"]?.let { e.putString("nombre", it) }
-        datos.ajustes["meta"]?.toIntOrNull()?.let { e.putInt("meta", it) }
-        datos.ajustes["dias"]?.let { e.putString("dias", it) }
-        datos.ajustes["tamano"]?.toIntOrNull()?.let { e.putInt("tamano", it) }
-        datos.ajustes["tema"]?.toIntOrNull()?.let { e.putInt("tema", it) }
-        datos.ajustes["recordatorio"]?.let { e.putBoolean("recordatorio", it == "true") }
-        e.apply()
-        ajustes.value = leerAjustes()
-        if (ajustes.value.recordatorio) Recordatorio.programar(getApplication()) else Recordatorio.cancelar(getApplication())
+        val nuevos = ajustes.value.conMapa(datos.ajustes)
+        cambiarAjustes(nuevos)
+        aplicarRecordatorio(nuevos.recordatorio)
         refrescarWidget()
         true
     }

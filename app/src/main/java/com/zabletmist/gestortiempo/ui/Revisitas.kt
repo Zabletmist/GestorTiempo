@@ -1,5 +1,6 @@
 package com.zabletmist.gestortiempo.ui
 
+import com.zabletmist.gestortiempo.dominio.*
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -42,10 +43,10 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -251,7 +252,7 @@ private fun HojaRevisita(inicial: Revisita?, onGuardar: (Revisita) -> Unit, onCe
 
             OutlinedTextField(
                 value = nombre,
-                onValueChange = { nombre = it.take(60) },
+                onValueChange = { nombre = it.take(Limites.NOMBRE_REVISITA_MAX) },
                 label = { Text("Nombre", fontSize = 16.sp) },
                 singleLine = true,
                 textStyle = MaterialTheme.typography.bodyLarge,
@@ -260,7 +261,7 @@ private fun HojaRevisita(inicial: Revisita?, onGuardar: (Revisita) -> Unit, onCe
             Spacer(Modifier.height(12.dp))
             OutlinedTextField(
                 value = direccion,
-                onValueChange = { direccion = it.take(120) },
+                onValueChange = { direccion = it.take(Limites.DIRECCION_MAX) },
                 label = { Text("Dirección o lugar", fontSize = 16.sp) },
                 singleLine = true,
                 textStyle = MaterialTheme.typography.bodyLarge,
@@ -269,7 +270,7 @@ private fun HojaRevisita(inicial: Revisita?, onGuardar: (Revisita) -> Unit, onCe
             Spacer(Modifier.height(12.dp))
             OutlinedTextField(
                 value = nota,
-                onValueChange = { nota = it.take(400) },
+                onValueChange = { nota = it.take(Limites.NOTA_MAX) },
                 label = { Text("Nota (qué hablaron, qué le interesó)", fontSize = 16.sp) },
                 minLines = 2,
                 maxLines = 5,
