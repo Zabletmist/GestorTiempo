@@ -84,7 +84,10 @@ fun PestanaRevisitas(vm: MainViewModel, snack: SnackbarHostState) {
     var editor by remember { mutableStateOf<EditorRevisita?>(null) }
     var soloEstudios by remember { mutableStateOf(false) }
 
-    val visibles = if (soloEstudios) lista.filter { it.estudio } else lista
+    val cantidadEstudios = remember(lista) { lista.count { it.estudio } }
+    val visibles = remember(lista, soloEstudios) {
+        if (soloEstudios) lista.filter { it.estudio } else lista
+    }
 
     Box(modifier = Modifier.fillMaxSize()) {
         LazyColumn(
@@ -97,7 +100,7 @@ fun PestanaRevisitas(vm: MainViewModel, snack: SnackbarHostState) {
                     Text("Revisitas", style = MaterialTheme.typography.headlineMedium)
                     Text(
                         "${lista.size} ${if (lista.size == 1) "persona" else "personas"} · " +
-                            "${lista.count { it.estudio }} ${if (lista.count { it.estudio } == 1) "estudio" else "estudios"}",
+                            "${cantidadEstudios} ${if (cantidadEstudios == 1) "estudio" else "estudios"}",
                         color = P.tenue,
                         style = MaterialTheme.typography.bodyMedium,
                     )

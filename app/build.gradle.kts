@@ -13,8 +13,8 @@ android {
         applicationId = "com.zabletmist.gestortiempo"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = 2
+        versionName = "1.1"
     }
 
     // Llave propia: así cada APK nuevo se instala encima del anterior sin borrar los datos.

@@ -15,9 +15,12 @@ App Android para llevar el tiempo de predicación. Kotlin + Jetpack Compose + Ro
 
 ## Datos
 
-Todo se guarda en una base de datos Room privada de la app (sin JSON). El respaldo es un archivo de texto
+Todo se guarda en una base de datos Room privada de la app (sin JSON). El respaldo manual es un archivo de texto
 (`GESTOR-TIEMPO 1`, una línea por dato). Al importar se valida cada línea, se muestra un resumen y se
 reemplazan los datos de forma atómica; un archivo vacío o dañado no borra nada.
+
+El archivo de respaldo no está cifrado y puede contener nombres, direcciones y notas de revisitas. Guárdalo
+en una ubicación privada y evita compartirlo públicamente.
 
 ## Arquitectura
 
@@ -37,8 +40,8 @@ el respaldo y el ViewModel lo usan desde ahí.
 ## Pruebas
 
 `gradle testDebugUnitTest` ejecuta las pruebas de `app/src/test` (formato, progreso, meta, recordatorio,
-ajustes y respaldo). En GitHub Actions corren en el trabajo `pruebas`, que no bloquea el APK; su informe
-queda como artefacto.
+ajustes y respaldo). En GitHub Actions el trabajo `build` depende de que `pruebas` termine correctamente;
+el informe queda como artefacto.
 
 ## Compilar
 
@@ -49,9 +52,11 @@ artefacto de la ejecución. En local: JDK 17 y Gradle 8.9, `gradle assembleDebug
 
 Para que cada versión nueva se instale **encima** de la anterior (sin desinstalar ni perder datos) todos los APK
 deben ir firmados con la misma llave. La llave no está en el repositorio: se guarda como secretos de GitHub
-(`KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD`) y el workflow la usa al compilar. Sin esos
-secretos el APK se firma con una llave temporal y avisa con una advertencia. Guarda una copia de la keystore
-fuera de GitHub: si se pierde, las actualizaciones futuras no se podrán instalar sobre las anteriores.
+(`KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD`) y el workflow la usa al compilar. Antes
+de compilar, el workflow exige los cuatro secretos y valida que la keystore pueda abrirse con el alias indicado;
+si falta un secreto o la validación falla, el proceso se detiene y no genera un APK con una firma temporal.
+Guarda una copia de la keystore fuera de GitHub: si se pierde, las actualizaciones futuras no se podrán instalar
+sobre las anteriores.
 
 ## Identificadores
 

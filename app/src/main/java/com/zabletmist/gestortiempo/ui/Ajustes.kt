@@ -222,7 +222,7 @@ fun HojaAjustes(
             Spacer(Modifier.height(24.dp))
             Etiqueta("Respaldo de datos")
             Text(
-                "Guarda todo (tiempo, cursos, revisitas y opciones) en un archivo, para no perderlo si cambias de teléfono.",
+                "Guarda todo (tiempo, cursos, revisitas y opciones) en un archivo, para no perderlo si cambias de teléfono.\nEl archivo es texto sin cifrar y puede incluir nombres, direcciones y notas. Consérvalo en un lugar privado.",
                 color = P.tenue,
                 style = MaterialTheme.typography.bodySmall,
                 modifier = Modifier.padding(bottom = 10.dp),
