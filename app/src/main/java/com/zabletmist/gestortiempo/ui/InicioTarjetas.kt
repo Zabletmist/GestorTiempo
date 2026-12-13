@@ -103,7 +103,7 @@ internal fun BotonTarjeta(texto: String, onClick: () -> Unit, modifier: Modifier
 
 @Composable
 internal fun TarjetaMeta(estado: Estado, onConfigurar: () -> Unit) {
-    val meta = resumenMeta(estado)
+    val meta = remember(estado) { resumenMeta(estado) }
     Card(
         shape = RoundedCornerShape(22.dp),
         colors = CardDefaults.cardColors(containerColor = P.superficie),
@@ -158,14 +158,6 @@ internal fun TarjetaCronometro(
     onTerminar: (Int) -> Unit,
     onDescartar: () -> Unit,
 ) {
-    var ahora by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    LaunchedEffect(inicio) {
-        while (inicio != null) {
-            ahora = System.currentTimeMillis()
-            delay(1000)
-        }
-    }
-
     Card(
         shape = RoundedCornerShape(22.dp),
         colors = CardDefaults.cardColors(containerColor = P.superficie),
@@ -188,7 +180,7 @@ internal fun TarjetaCronometro(
                 ) { Text("Iniciar salida", fontSize = 20.sp, fontWeight = FontWeight.Bold) }
             } else {
                 Text("Salida en curso", style = MaterialTheme.typography.bodyMedium, color = P.acento)
-                Text(reloj(ahora - inicio), fontSize = 48.sp, fontWeight = FontWeight.Bold)
+                RelojSalida(inicio)
                 Spacer(Modifier.height(14.dp))
                 Button(
                     onClick = { onTerminar(minutosDesde(inicio)) },
@@ -200,6 +192,23 @@ internal fun TarjetaCronometro(
             }
         }
     }
+}
+
+/**
+ * El único elemento que cambia cada segundo. Lee el tiempo aquí dentro para que, al avanzar el reloj,
+ * solo se recomponga este texto y no toda la tarjeta (ni Inicio).
+ */
+@Composable
+private fun RelojSalida(inicio: Long) {
+    var ahora by remember(inicio) { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(inicio) {
+        while (true) {
+            ahora = System.currentTimeMillis()
+            // Se espera hasta el próximo segundo exacto de la salida, así el reloj no se salta números.
+            delay(1000L - (ahora - inicio).mod(1000L))
+        }
+    }
+    Text(reloj(ahora - inicio), fontSize = 48.sp, fontWeight = FontWeight.Bold)
 }
 
 @Composable

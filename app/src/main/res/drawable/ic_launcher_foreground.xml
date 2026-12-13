@@ -3,17 +3,36 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <path
-        android:fillColor="#00000000"
-        android:strokeColor="#B65DFF"
-        android:strokeWidth="6"
-        android:strokeLineCap="round"
-        android:pathData="M54,54m-22,0a22,22 0,1 1,44 0a22,22 0,1 1,-44 0" />
+
+    <!-- Burbuja de conversación -->
     <path
         android:fillColor="#00000000"
         android:strokeColor="#FFFFFF"
         android:strokeWidth="5"
         android:strokeLineCap="round"
         android:strokeLineJoin="round"
-        android:pathData="M54,40L54,54L63,60" />
+        android:pathData="M24,24H76C82.6,24 88,29.4 88,36V56C88,62.6 82.6,68 76,68H48L31,82V68H24C17.4,68 12,62.6 12,56V36C12,29.4 17.4,24 24,24Z" />
+
+    <!-- Reloj: representa el control del tiempo -->
+    <path
+        android:fillColor="#2A0A4F"
+        android:strokeColor="#B65DFF"
+        android:strokeWidth="4.5"
+        android:pathData="M66,43m-17,0a17,17 0,1 1,34 0a17,17 0,1 1,-34 0" />
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="3.5"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M66,34V43L73,48" />
+
+    <!-- Marca discreta de tarea completada -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="3"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M39,48L44,53L52,44" />
 </vector>

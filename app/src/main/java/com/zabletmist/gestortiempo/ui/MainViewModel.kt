@@ -9,24 +9,33 @@ import com.zabletmist.gestortiempo.ResumenWidget
 import com.zabletmist.gestortiempo.data.AjustesPrefs
 import com.zabletmist.gestortiempo.data.AppDatabase
 import com.zabletmist.gestortiempo.data.Cursos
+import com.zabletmist.gestortiempo.data.PapeleraRevisitas
 import com.zabletmist.gestortiempo.data.Registro
 import com.zabletmist.gestortiempo.data.Respaldo
 import com.zabletmist.gestortiempo.data.Revisita
+import com.zabletmist.gestortiempo.data.Visita
 import com.zabletmist.gestortiempo.dominio.Ajustes
+import com.zabletmist.gestortiempo.dominio.Apariencia
 import com.zabletmist.gestortiempo.dominio.Estado
 import com.zabletmist.gestortiempo.dominio.Limites
 import com.zabletmist.gestortiempo.dominio.Progreso
 import com.zabletmist.gestortiempo.dominio.aMapa
 import com.zabletmist.gestortiempo.dominio.anioServicio
+import com.zabletmist.gestortiempo.dominio.apariencia
+import com.zabletmist.gestortiempo.dominio.calentarFormatos
 import com.zabletmist.gestortiempo.dominio.calcularProgreso
 import com.zabletmist.gestortiempo.dominio.conMapa
+import com.zabletmist.gestortiempo.dominio.seguimientoTrasVisita
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -49,8 +58,16 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val _inicio = MutableStateFlow(prefs.inicioCronometro)
     private val anio = MutableStateFlow(anioServicio(YearMonth.now()))
     private val _pedirTerminar = MutableStateFlow(false)
+    private val _hoy = MutableStateFlow(LocalDate.now().toEpochDay())
     private val cursosMutex = Mutex()
+
+    /** Serializa borrar, restaurar, editar e importar revisitas: así Deshacer nunca se adelanta al borrado. */
+    private val revisitasMutex = Mutex()
+    private val papelera = PapeleraRevisitas()
     private var mesVisto = YearMonth.now()
+
+    /** El día de hoy (epochDay). Se renueva al volver a la app; el panel y la insignia lo comparten. */
+    val hoy: StateFlow<Long> = _hoy
 
     /** Momento (ms) en que se inició el cronómetro, o null si no está corriendo. */
     val inicioCronometro: StateFlow<Long?> = _inicio
@@ -60,7 +77,18 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     init {
         if (ajustes.value.recordatorio) Recordatorio.programar(app)
+        // Los nombres de días y meses se cargan aquí, fuera del hilo principal, no al abrir Inicio.
+        viewModelScope.launch(Dispatchers.Default) { calentarFormatos() }
     }
+
+    /**
+     * Solo tema y tamaño de letra: es lo único que observa MainActivity. Viene del mismo flujo de
+     * ajustes que usa [estado] (no es otra fuente de verdad) pero solo emite si esos dos valores cambian.
+     */
+    val apariencia: StateFlow<Apariencia> = ajustes
+        .map { it.apariencia() }
+        .distinctUntilChanged()
+        .stateIn(viewModelScope, SharingStarted.Eagerly, ajustes.value.apariencia())
 
     @OptIn(ExperimentalCoroutinesApi::class)
     val estado: StateFlow<Estado> = mes.flatMapLatest { m ->
@@ -69,10 +97,23 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             dao.cursos(m.toString()),
             ajustes,
         ) { registros, cursos, aj -> Estado(m, registros, cursos ?: 0, aj) }
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), Estado(ajustes = ajustes.value))
+    }.stateIn(viewModelScope, SharingStarted.Lazily, Estado(ajustes = ajustes.value))
 
-    val revisitas: StateFlow<List<Revisita>> = dao.revisitas()
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    /**
+     * Lista completa de revisitas: solo se consulta mientras la pestaña Revisitas la observa.
+     * `null` significa que todavía se está cargando (no es lo mismo que «no hay revisitas»).
+     */
+    val revisitas: StateFlow<List<Revisita>?> = dao.revisitas()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    /** Número de revisitas pendientes (hoy o atrasadas), contado en SQL, para la insignia de la barra. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val pendientes: StateFlow<Int> = _hoy
+        .flatMapLatest { dia -> dao.contarPendientes(dia) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
+
+    /** Historial de una revisita, el más reciente primero. */
+    fun visitasDe(revisitaId: Long): Flow<List<Visita>> = dao.visitasDe(revisitaId)
 
     @OptIn(ExperimentalCoroutinesApi::class)
     val progreso: StateFlow<Progreso> = anio.flatMapLatest { a ->
@@ -107,6 +148,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** Al volver a la app: recarga el cronómetro y, si cambió el mes, pasa al mes nuevo. */
     fun alReanudar() {
         recargarCronometro()
+        _hoy.value = LocalDate.now().toEpochDay()
         val hoy = YearMonth.now()
         if (hoy != mesVisto) {
             if (mes.value == mesVisto) mes.value = hoy
@@ -147,12 +189,83 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     // ---- Revisitas ----
 
-    fun guardarRevisita(r: Revisita) = viewModelScope.launch { dao.insertarRevisita(r) }
+    /** Crea una revisita nueva o guarda los datos de una existente (sin tocar su historial). */
+    fun guardarRevisita(r: Revisita) = viewModelScope.launch {
+        revisitasMutex.withLock {
+            if (r.id == 0L) {
+                dao.guardarRevisita(r)
+            } else {
+                dao.editarRevisita(r.id, r.nombre, r.direccion, r.nota, r.proxima, r.estudio)
+            }
+        }
+    }
 
-    fun borrarRevisita(r: Revisita) = viewModelScope.launch { dao.borrarRevisita(r) }
+    /**
+     * Borra la revisita y deja guardada una copia (con su historial) para [deshacerEliminacion].
+     * Quien llame debe terminar con [deshacerEliminacion] o [descartarEliminacion].
+     */
+    suspend fun borrarRevisita(r: Revisita) {
+        revisitasMutex.withLock {
+            val borrada = db.withTransaction {
+                val actual = dao.revisita(r.id) ?: r
+                val visitas = dao.visitasDeActual(r.id)
+                dao.borrarRevisita(actual) // ON DELETE CASCADE borra también sus visitas
+                PapeleraRevisitas.Eliminada(actual, visitas)
+            }
+            papelera.guardar(borrada.revisita, borrada.visitas)
+        }
+    }
 
-    fun marcarVisitada(r: Revisita) = viewModelScope.launch {
-        dao.insertarRevisita(r.copy(ultima = LocalDate.now().toEpochDay(), proxima = null))
+    /** Vuelve a poner la revisita borrada y todo su historial. No hace nada si ya no está guardada. */
+    fun deshacerEliminacion(id: Long) = viewModelScope.launch {
+        revisitasMutex.withLock {
+            val guardada = papelera.obtener(id)
+            if (guardada != null) {
+                db.withTransaction {
+                    dao.guardarRevisita(guardada.revisita)
+                    dao.restaurarVisitas(guardada.visitas)
+                }
+                papelera.descartar(id)
+            }
+        }
+    }
+
+    /** El borrado ya no se puede deshacer: se olvida la copia temporal. */
+    fun descartarEliminacion(id: Long) = viewModelScope.launch {
+        revisitasMutex.withLock { papelera.descartar(id) }
+    }
+
+    /**
+     * Anota una visita hecha el día [fecha]. Dentro de una transacción: guarda la visita, deja `ultima` en
+     * la fecha más reciente y limpia `proxima` solo si ya no queda por delante de esa visita.
+     */
+    fun registrarVisita(revisitaId: Long, fecha: LocalDate, nota: String) = viewModelScope.launch {
+        revisitasMutex.withLock {
+            db.withTransaction {
+                val actual = dao.revisita(revisitaId)
+                if (actual != null) {
+                    val dia = fecha.toEpochDay()
+                    dao.insertarVisita(
+                        Visita(revisitaId = revisitaId, fecha = dia, nota = nota.trim().take(Limites.NOTA_VISITA_MAX)),
+                    )
+                    val seguimiento = seguimientoTrasVisita(actual.ultima, actual.proxima, dia)
+                    dao.actualizarSeguimiento(revisitaId, seguimiento.ultima, seguimiento.proxima)
+                }
+            }
+        }
+    }
+
+    /** Borra una visita del historial y recalcula `ultima` con las que quedan. */
+    fun borrarVisita(visita: Visita) = viewModelScope.launch {
+        revisitasMutex.withLock {
+            db.withTransaction {
+                dao.borrarVisita(visita)
+                val actual = dao.revisita(visita.revisitaId)
+                if (actual != null) {
+                    dao.actualizarSeguimiento(actual.id, dao.fechaUltimaVisita(actual.id), actual.proxima)
+                }
+            }
+        }
     }
 
     // ---- Ajustes ----
@@ -217,24 +330,42 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     // ---- Respaldo ----
 
     suspend fun exportar(): String = withContext(Dispatchers.IO) {
-        Respaldo.generar(
-            dao.todosRegistros(),
-            dao.todosCursos(),
-            dao.todasRevisitas(),
-            ajustes.value.aMapa(),
-        )
+        // Una sola transacción de lectura: el archivo refleja un único instante y sus visitas
+        // siempre tienen su revisita.
+        db.withTransaction {
+            Respaldo.generar(
+                registros = dao.todosRegistros(),
+                cursos = dao.todosCursos(),
+                revisitas = dao.todasRevisitas(),
+                ajustes = ajustes.value.aMapa(),
+                visitas = dao.todasVisitas(),
+            )
+        }
     }
 
-    /** Reemplaza todos los datos actuales por los del respaldo ya validado (todo o nada). */
+    /**
+     * Reemplaza todos los datos actuales por los del respaldo ya validado (todo o nada: si algo falla,
+     * la transacción se deshace y los datos actuales quedan como estaban). Primero se restauran los
+     * contactos, que reciben ids nuevos, y después sus visitas, enlazadas con esos ids.
+     */
     suspend fun importar(datos: Respaldo.Datos): Boolean = withContext(Dispatchers.IO) {
-        if (datos.total == 0) return@withContext false
-        db.withTransaction {
-            dao.borrarRegistros()
-            dao.borrarCursos()
-            dao.borrarRevisitas()
-            datos.registros.forEach { dao.insertar(it.copy(id = 0)) }
-            datos.cursos.forEach { dao.guardarCursos(it) }
-            datos.revisitas.forEach { dao.insertarRevisita(it.copy(id = 0)) }
+        if (datos.total == 0 || !datos.relacionesCoherentes()) return@withContext false
+        revisitasMutex.withLock {
+            db.withTransaction {
+                dao.borrarVisitas()
+                dao.borrarRegistros()
+                dao.borrarCursos()
+                dao.borrarRevisitas()
+                datos.registros.forEach { dao.insertar(it.copy(id = 0)) }
+                datos.cursos.forEach { dao.guardarCursos(it) }
+                val idsNuevos = HashMap<Long, Long>()
+                datos.revisitas.forEach { idsNuevos[it.id] = dao.insertarRevisitaNueva(it.copy(id = 0)) }
+                datos.visitas.forEach { v ->
+                    val idNuevo = checkNotNull(idsNuevos[v.revisitaId]) { "Visita sin su revisita en el respaldo" }
+                    dao.insertarVisita(v.copy(id = 0, revisitaId = idNuevo))
+                }
+            }
+            papelera.limpiar() // lo que esperaba un «Deshacer» ya no pertenece a los datos nuevos
         }
         val nuevos = ajustes.value.conMapa(datos.ajustes)
         cambiarAjustes(nuevos)

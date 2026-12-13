@@ -222,7 +222,7 @@ fun HojaAjustes(
             Spacer(Modifier.height(24.dp))
             Etiqueta("Respaldo de datos")
             Text(
-                "Guarda todo (tiempo, cursos, revisitas y opciones) en un archivo, para no perderlo si cambias de teléfono.\nEl archivo es texto sin cifrar y puede incluir nombres, direcciones y notas. Consérvalo en un lugar privado.",
+                "Guarda todo (tiempo, cursos, revisitas, historial de visitas y opciones) en un archivo, para no perderlo si cambias de teléfono.\nEl archivo es texto sin cifrar y puede incluir nombres, direcciones y notas. Consérvalo en un lugar privado.",
                 color = P.tenue,
                 style = MaterialTheme.typography.bodySmall,
                 modifier = Modifier.padding(bottom = 10.dp),
@@ -264,7 +264,8 @@ fun HojaAjustes(
                     Text(
                         "• ${datos.registros.size} registros de tiempo\n" +
                             "• ${datos.cursos.size} meses con cursos bíblicos\n" +
-                            "• ${datos.revisitas.size} revisitas",
+                            "• ${datos.revisitas.size} revisitas\n" +
+                            "• ${datos.visitas.size} visitas en el historial",
                         style = MaterialTheme.typography.bodyLarge,
                         fontWeight = FontWeight.SemiBold,
                     )

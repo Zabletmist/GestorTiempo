@@ -28,7 +28,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import java.time.LocalDate
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -36,13 +35,11 @@ fun PantallaPrincipal(vm: MainViewModel) {
     val snack = remember { SnackbarHostState() }
     var pestana by remember { mutableIntStateOf(0) }
     val pedirTerminar by vm.pedirTerminar.collectAsStateWithLifecycle()
-    val revisitas by vm.revisitas.collectAsStateWithLifecycle()
+    // Solo el número (calculado en SQL): la lista completa de revisitas la observa su propia pestaña.
+    val pendientes = vm.pendientes.collectAsStateWithLifecycle()
 
     // Si el widget pide terminar la salida, se vuelve a Inicio.
     LaunchedEffect(pedirTerminar) { if (pedirTerminar) pestana = 0 }
-
-    val hoy = LocalDate.now().toEpochDay()
-    val pendientes = revisitas.count { r -> r.proxima != null && r.proxima <= hoy }
 
     Scaffold(
         containerColor = P.fondo,
@@ -68,7 +65,12 @@ fun PantallaPrincipal(vm: MainViewModel) {
                     selected = pestana == 1,
                     onClick = { pestana = 1 },
                     icon = {
-                        BadgedBox(badge = { if (pendientes > 0) Badge { Text("$pendientes") } }) {
+                        BadgedBox(
+                            badge = {
+                                val n = pendientes.value
+                                if (n > 0) Badge { Text("$n") }
+                            },
+                        ) {
                             Icon(Icons.Default.Person, contentDescription = null)
                         }
                     },

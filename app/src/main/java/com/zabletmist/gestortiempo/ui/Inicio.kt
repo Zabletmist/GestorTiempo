@@ -107,7 +107,7 @@ fun PestanaInicio(vm: MainViewModel, snack: SnackbarHostState) {
             item { Encabezado(estado.nombre) { ajustesAbiertos = true } }
             item {
                 SelectorTitulo(
-                    texto = nombreMes(estado.mes).replaceFirstChar { it.uppercase() },
+                    texto = remember(estado.mes) { nombreMes(estado.mes).replaceFirstChar { it.uppercase() } },
                     puedeAvanzar = !estado.esMesActual,
                     onAnterior = vm::mesAnterior,
                     onSiguiente = vm::mesSiguiente,

@@ -15,6 +15,8 @@ object Limites {
     const val NOMBRE_REVISITA_MAX = 60
     const val DIRECCION_MAX = 120
     const val NOTA_MAX = 400
+    const val NOTA_VISITA_MAX = 400
+    const val BUSQUEDA_MAX = 60
 
     /** Niveles de tamaño de letra y de tema (ver ESCALAS en la interfaz). */
     const val NIVELES_TAMANO = 3

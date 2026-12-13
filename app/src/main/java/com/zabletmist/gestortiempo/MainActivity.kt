@@ -24,8 +24,8 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         procesar(intent)
         setContent {
-            val estado by viewModel.estado.collectAsStateWithLifecycle()
-            val a = estado.ajustes
+            // Solo se observa la apariencia: un cambio en los registros, cursos o revisitas no recompone la raíz.
+            val a by viewModel.apariencia.collectAsStateWithLifecycle()
             val oscuro = when (a.tema) {
                 1 -> false
                 2 -> isSystemInDarkTheme()
