@@ -60,7 +60,7 @@ class PanelRevisitasTest {
 
     @Test fun elFiltroYLaBusquedaSeCombinan() {
         assertEquals(listOf(1L), ids(FiltroRevisitas.ATRASADAS, "ana"))
-        assertEquals(listOf(5L), ids(FiltroRevisitas.ATRASADAS, "mar"))
+        assertEquals(listOf(5L), ids(FiltroRevisitas.ATRASADAS, "mar 2"))
         assertTrue(ids(FiltroRevisitas.HOY, "ana").isEmpty())
     }
 

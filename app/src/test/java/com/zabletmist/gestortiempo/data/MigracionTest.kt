@@ -45,9 +45,15 @@ class MigracionTest {
     }
 
     @Test fun noBorraNiModificaDatosExistentes() {
-        val todo = sql.joinToString(" ").uppercase()
-        listOf("DROP ", "DELETE ", "UPDATE ", "ALTER ", "TRUNCATE").forEach { prohibida ->
-            assertFalse("La migración no debe usar $prohibida", todo.contains(prohibida))
+        // No buscar palabras sueltas: "ON DELETE CASCADE" es parte de la clave
+        // foránea y no una sentencia DELETE. Solo se prohíben comandos destructivos
+        // cuando aparecen como instrucción SQL principal.
+        val comandoDestructivo = Regex("(?i)^\\s*(DROP|DELETE|UPDATE|ALTER|TRUNCATE)\\b")
+        sql.forEach { sentencia ->
+            assertFalse(
+                "La migración no debe ejecutar una sentencia destructiva: $sentencia",
+                comandoDestructivo.containsMatchIn(sentencia),
+            )
         }
     }
 }
