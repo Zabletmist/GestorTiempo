@@ -46,6 +46,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import com.zabletmist.gestortiempo.data.Respaldo
+import com.zabletmist.gestortiempo.data.RespaldoCifrado
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -63,6 +64,15 @@ fun HojaAjustes(
     val scope = rememberCoroutineScope()
     var nombre by remember { mutableStateOf(ajustes.nombre) }
     var pendiente by remember { mutableStateOf<Respaldo.Datos?>(null) }
+    var mostrarExportar by remember { mutableStateOf(false) }
+    var cifrarExportacion by remember { mutableStateOf(true) }
+    var contrasenaExportar by remember { mutableStateOf("") }
+    var confirmarExportar by remember { mutableStateOf("") }
+    var claveExportacionPendiente by remember { mutableStateOf<CharArray?>(null) }
+    var exportacionCifradaPendiente by remember { mutableStateOf(true) }
+    var archivoCifradoPendiente by remember { mutableStateOf<ByteArray?>(null) }
+    var pedirClaveImportacion by remember { mutableStateOf(false) }
+    var contrasenaImportar by remember { mutableStateOf("") }
     var panel by remember { mutableStateOf(0) } // 0 = ninguno, 1 = Acerca de, 2 = Consejos
 
     val lanzadorPermiso = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
@@ -71,40 +81,55 @@ fun HojaAjustes(
     }
 
     val lanzadorExportar = rememberLauncherForActivityResult(
-        ActivityResultContracts.CreateDocument("text/plain"),
+        ActivityResultContracts.CreateDocument("application/octet-stream"),
     ) { uri ->
         if (uri != null) {
             scope.launch {
                 val ok = try {
                     val texto = vm.exportar()
+                    val archivo = if (exportacionCifradaPendiente) {
+                        RespaldoCifrado.cifrar(texto, checkNotNull(claveExportacionPendiente) { "Falta la contraseña del respaldo" })
+                    } else {
+                        texto.toByteArray(Charsets.UTF_8)
+                    }
                     withContext(Dispatchers.IO) {
-                        contexto.contentResolver.openOutputStream(uri)?.use { it.write(texto.toByteArray()) }
+                        contexto.contentResolver.openOutputStream(uri)?.use { it.write(archivo) }
+                            ?: throw IllegalStateException("No se pudo abrir el destino")
                     }
                     true
                 } catch (e: Exception) {
                     false
+                } finally {
+                    claveExportacionPendiente?.fill('\u0000')
+                    claveExportacionPendiente = null
+                    exportacionCifradaPendiente = true
                 }
                 onAviso(if (ok) "Respaldo guardado" else "No se pudo guardar el respaldo")
             }
+        } else {
+            claveExportacionPendiente?.fill('\u0000')
+            claveExportacionPendiente = null
+            exportacionCifradaPendiente = true
         }
     }
 
     val lanzadorImportar = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
             scope.launch {
-                val texto = try {
+                val archivo = try {
                     withContext(Dispatchers.IO) {
-                        contexto.contentResolver.openInputStream(uri)?.use { leerLimitado(it) }
+                        contexto.contentResolver.openInputStream(uri)?.use { leerBytesLimitado(it) }
                     }
                 } catch (e: Exception) {
                     null
                 }
-                val datos = texto?.let { Respaldo.leer(it) }
                 when {
-                    texto == null -> onAviso("No se pudo leer el archivo (o es demasiado grande)")
-                    datos == null -> onAviso("Ese archivo no es un respaldo de esta app")
-                    datos.total == 0 -> onAviso("El respaldo no tiene datos válidos; no se cambió nada")
-                    else -> pendiente = datos
+                    archivo == null -> onAviso("No se pudo leer el archivo (o es demasiado grande)")
+                    RespaldoCifrado.esCifrado(archivo) -> {
+                        archivoCifradoPendiente = archivo
+                        pedirClaveImportacion = true
+                    }
+                    else -> procesarTextoImportado(archivo.decodeToString(), { pendiente = it }, onAviso)
                 }
             }
         }
@@ -236,14 +261,14 @@ fun HojaAjustes(
             Spacer(Modifier.height(24.dp))
             Etiqueta("Respaldo de datos")
             Text(
-                "Guarda todo (tiempo, cursos, revisitas, historial de visitas y opciones) en un archivo, para no perderlo si cambias de teléfono.\nEl archivo es texto sin cifrar y puede incluir nombres, direcciones y notas. Consérvalo en un lugar privado.",
+                "Guarda tus datos para recuperarlos si cambias de teléfono. El cifrado con contraseña está activado por defecto; también puedes exportar sin cifrar.",
                 color = P.tenue,
                 style = MaterialTheme.typography.bodySmall,
                 modifier = Modifier.padding(bottom = 10.dp),
             )
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedButton(
-                    onClick = { lanzadorExportar.launch("gestor-tiempo-${LocalDate.now()}.txt") },
+                    onClick = { cifrarExportacion = true; mostrarExportar = true },
                     shape = RoundedCornerShape(14.dp),
                     modifier = Modifier.weight(1f),
                 ) { Text("Exportar", fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = P.acento) }
@@ -279,6 +304,113 @@ fun HojaAjustes(
     when (panel) {
         1 -> HojaAcerca(onCerrar = { panel = 0 })
         2 -> HojaConsejos(onCerrar = { panel = 0 })
+    }
+
+    if (mostrarExportar) {
+        AlertDialog(
+            onDismissRequest = {
+                mostrarExportar = false
+                cifrarExportacion = true
+                contrasenaExportar = ""
+                confirmarExportar = ""
+            },
+            containerColor = P.superficie,
+            title = { Text("Exportar respaldo", style = MaterialTheme.typography.titleMedium) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("Cifrar con contraseña", modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+                        Switch(checked = cifrarExportacion, onCheckedChange = {
+                            cifrarExportacion = it
+                            if (!it) { contrasenaExportar = ""; confirmarExportar = "" }
+                        })
+                    }
+                    if (cifrarExportacion) {
+                        OutlinedTextField(
+                            value = contrasenaExportar,
+                            onValueChange = { contrasenaExportar = it },
+                            label = { Text("Contraseña") },
+                            singleLine = true,
+                            visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        OutlinedTextField(
+                            value = confirmarExportar,
+                            onValueChange = { confirmarExportar = it },
+                            label = { Text("Confirmar contraseña") },
+                            singleLine = true,
+                            visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        Text("Usa al menos ${RespaldoCifrado.LONGITUD_MINIMA_CONTRASENA} caracteres. Si la pierdes, no podrás recuperar el respaldo.", color = P.tenue, style = MaterialTheme.typography.bodySmall)
+                    } else {
+                        Text("El archivo no estará cifrado. Cualquier persona que pueda abrirlo podrá leer nombres, direcciones y notas.", color = P.peligro, style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val clave = if (cifrarExportacion) contrasenaExportar.toCharArray() else null
+                    claveExportacionPendiente = clave
+                    exportacionCifradaPendiente = cifrarExportacion
+                    mostrarExportar = false
+                    cifrarExportacion = true
+                    contrasenaExportar = ""
+                    confirmarExportar = ""
+                    val nombreArchivo = if (clave != null) "gestor-tiempo-${LocalDate.now()}.gtbackup" else "gestor-tiempo-${LocalDate.now()}.txt"
+                    lanzadorExportar.launch(nombreArchivo)
+                }, enabled = !cifrarExportacion || (contrasenaExportar.length >= RespaldoCifrado.LONGITUD_MINIMA_CONTRASENA && contrasenaExportar == confirmarExportar)) {
+                    Text("Exportar respaldo", color = P.acento)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { mostrarExportar = false; cifrarExportacion = true; contrasenaExportar = ""; confirmarExportar = "" }) { Text("Cancelar", color = P.tenue) }
+            },
+        )
+    }
+
+    if (pedirClaveImportacion) {
+        AlertDialog(
+            onDismissRequest = { pedirClaveImportacion = false; contrasenaImportar = ""; archivoCifradoPendiente = null },
+            containerColor = P.superficie,
+            title = { Text("Desbloquear respaldo", style = MaterialTheme.typography.titleMedium) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Este archivo está cifrado. Introduce la contraseña usada al exportarlo.")
+                    OutlinedTextField(
+                        value = contrasenaImportar,
+                        onValueChange = { contrasenaImportar = it },
+                        label = { Text("Contraseña") },
+                        singleLine = true,
+                        visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val clave = contrasenaImportar.toCharArray()
+                    val archivo = archivoCifradoPendiente
+                    pedirClaveImportacion = false
+                    contrasenaImportar = ""
+                    archivoCifradoPendiente = null
+                    scope.launch {
+                        val texto = try {
+                            withContext(Dispatchers.Default) { RespaldoCifrado.descifrar(checkNotNull(archivo), clave) }
+                        } catch (e: Exception) { null }
+                        finally {
+                            clave.fill('\u0000')
+                            archivo?.fill(0)
+                        }
+                        if (texto == null) onAviso("Contraseña incorrecta o respaldo dañado")
+                        else procesarTextoImportado(texto, { pendiente = it }, onAviso)
+                    }
+                }, enabled = contrasenaImportar.isNotEmpty()) { Text("Continuar", color = P.acento) }
+            },
+            dismissButton = {
+                TextButton(onClick = { pedirClaveImportacion = false; contrasenaImportar = ""; archivoCifradoPendiente = null }) { Text("Cancelar", color = P.tenue) }
+            },
+        )
     }
 
     pendiente?.let { datos ->
@@ -330,17 +462,27 @@ fun HojaAjustes(
     }
 }
 
-/** Lee un archivo de texto como máximo [Respaldo.LIMITE_TEXTO] caracteres; null si es más grande. */
-private fun leerLimitado(entrada: java.io.InputStream): String? {
+private fun procesarTextoImportado(texto: String, alConfirmar: (Respaldo.Datos) -> Unit, onAviso: (String) -> Unit) {
+    val datos = Respaldo.leer(texto)
+    when {
+        datos == null -> onAviso("Ese archivo no es un respaldo de esta app")
+        datos.total == 0 -> onAviso("El respaldo no tiene datos válidos; no se cambió nada")
+        else -> alConfirmar(datos)
+    }
+}
+
+/** Lee un archivo binario dentro del límite del formato más la cabecera y etiqueta GCM. */
+private fun leerBytesLimitado(entrada: java.io.InputStream): ByteArray? {
     val salida = java.io.ByteArrayOutputStream()
     val bloque = ByteArray(8192)
     var total = 0
+    val maximo = Respaldo.LIMITE_TEXTO + 128
     while (true) {
         val n = entrada.read(bloque)
         if (n < 0) break
         total += n
-        if (total > Respaldo.LIMITE_TEXTO) return null
+        if (total > maximo) return null
         salida.write(bloque, 0, n)
     }
-    return salida.toByteArray().decodeToString()
+    return salida.toByteArray()
 }

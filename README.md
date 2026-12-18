@@ -48,9 +48,7 @@ El repositorio no incluye Gradle Wrapper (`gradlew`); por eso los comandos anter
 
 ## Privacidad
 
-La aplicación no solicita el permiso `INTERNET` ni utiliza un servidor o una cuenta propia. Los datos principales se guardan localmente, pero el manifiesto permite las copias de seguridad de Android (`allowBackup=true`): el sistema podría incluir datos de la aplicación en un respaldo automático o en una transferencia entre dispositivos, según la configuración del dispositivo. Consulta [Datos, privacidad y respaldos](docs/DATOS-Y-RESPALDOS.md).
-
-El respaldo manual se exporta como texto sin cifrar. Puede contener nombres, direcciones y notas privadas; guárdalo en una ubicación protegida.
+La aplicación no solicita el permiso `INTERNET` ni utiliza un servidor o una cuenta propia. Los datos principales se guardan localmente y se excluyen de las copias automáticas y transferencias directas de Android. Los respaldos manuales se exportan cifrados por defecto con contraseña; también se puede elegir texto sin cifrar. Los archivos pueden contener nombres, direcciones y notas privadas. Consulta [Datos, privacidad y respaldos](docs/DATOS-Y-RESPALDOS.md).
 
 ## Ayuda
 

@@ -82,8 +82,8 @@ internal fun HojaAcerca(onCerrar: () -> Unit) {
                 style = MaterialTheme.typography.bodyLarge,
             )
             Text(
-                "Todo se guarda solo en tu teléfono. La app no usa internet ni cuentas. " +
-                    "Por eso conviene hacer un respaldo de vez en cuando (Opciones → Respaldo de datos).",
+                "Todo se guarda en tu teléfono. La app no usa internet ni cuentas y desactiva las copias automáticas de Android. " +
+                    "Puedes crear un respaldo manual desde Opciones; el cifrado con contraseña está activado por defecto.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = P.tenue,
             )
@@ -131,7 +131,7 @@ private val CONSEJOS = listOf(
     "Revisitas" to "Después de visitar a alguien toca «Visité hoy» y elige la próxima fecha. La insignia en Revisitas cuenta las que tienes pendientes.",
     "Resumen del mes" to "Desde la tarjeta del total puedes copiar o compartir tu resumen para enviarlo.",
     "Si borras algo por error" to "Toca «Deshacer» en el aviso que aparece abajo.",
-    "Respaldo" to "Exporta un respaldo de vez en cuando. Si cambias de teléfono, lo importas y recuperas todo. Guárdalo en un lugar privado.",
+    "Respaldo" to "Exporta un respaldo de vez en cuando. El cifrado con contraseña está activado por defecto. Si cambias de teléfono, importa el archivo para recuperar tus datos. Guárdalo en un lugar privado y no pierdas la contraseña.",
     "Widget" to "Puedes poner el widget en tu pantalla de inicio para ver tu resumen sin abrir la app.",
 )
 

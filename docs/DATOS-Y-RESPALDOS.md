@@ -13,26 +13,31 @@ Los datos de revisitas pueden incluir nombres, direcciones y notas personales. T
 
 ## Copias automáticas de Android
 
-El manifiesto actual declara `android:allowBackup="true"` y el repositorio no contiene reglas `fullBackupContent` ni `dataExtractionRules` para excluir datos.
+El manifiesto declara `android:allowBackup="false"` y añade reglas explícitas de exclusión para los datos privados. `backup_rules.xml` cubre Android 11 y anteriores; `data_extraction_rules.xml` excluye los datos tanto de las copias en la nube como de las transferencias directas entre dispositivos en Android 12 y posteriores. Se excluyen bases de datos, preferencias, archivos y almacenamiento externo.
 
-Esto significa que Android puede incluir datos privados de la aplicación en Auto Backup o en una transferencia entre dispositivos, según la versión de Android, el fabricante y la configuración de copia de seguridad del usuario. La aplicación no realiza por sí misma una sincronización con un servidor, pero tampoco debe describirse como si los datos nunca pudieran salir del dispositivo.
+Esto no impide que una persona exporte manualmente un respaldo, que el fabricante implemente mecanismos propios fuera del control de la aplicación o que el usuario copie archivos exportados a otros servicios. Los respaldos manuales deben tratarse como información privada.
 
 Documentación oficial: [Back up user data with Auto Backup](https://developer.android.com/identity/data/autobackup).
 
-**Punto pendiente de decisión:** conservar el respaldo automático del sistema o definir reglas de inclusión/exclusión más restrictivas. La decisión debe tener en cuenta que los datos de revisitas pueden ser sensibles.
-
 ## Respaldo manual
 
-La opción **Opciones → Respaldo de datos** permite exportar e importar los registros en un archivo de texto plano. No está cifrado.
+La opción **Opciones → Respaldo de datos** permite exportar e importar los registros. Al exportar, el cifrado con contraseña está seleccionado por defecto, pero se puede desactivar para generar un archivo de texto plano.
 
-El archivo puede contener:
+- **Cifrado activado:** AES-256-GCM; la clave se deriva de la contraseña mediante PBKDF2-HMAC-SHA-256. Se exige una contraseña de al menos 12 caracteres. La contraseña no se guarda en la aplicación.
+- **Cifrado desactivado:** se genera el formato de texto `GESTOR-TIEMPO 2` sin cifrar. Cualquier persona con acceso al archivo puede leerlo.
+
+El respaldo puede contener:
 
 - Tiempo registrado y cursos por mes.
 - Nombres, direcciones y notas generales de revisitas.
 - Fechas y notas individuales del historial de visitas.
 - Ajustes personales de la aplicación.
 
-Guárdalo en un lugar privado. No lo publiques en GitHub, no lo adjuntes a incidencias públicas y evita compartirlo sin revisar su contenido.
+Guarda los archivos en un lugar privado. No publiques respaldos en GitHub ni los adjuntes a incidencias públicas. Si pierdes la contraseña de un archivo cifrado, no se podrá recuperar su contenido.
+
+### Compatibilidad de importación
+
+La aplicación detecta automáticamente los archivos cifrados y solicita su contraseña. Los respaldos antiguos de texto plano siguen siendo compatibles; no necesitan contraseña.
 
 ## Formato del archivo
 
