@@ -1,70 +1,69 @@
-# GestorTiempo
+# Mi Predicación
 
-App Android para llevar el tiempo de predicación. Kotlin + Jetpack Compose + Room.
+Aplicación Android para registrar el tiempo de predicación, organizar cursos bíblicos y dar seguimiento a revisitas. El repositorio de código se llama **GestorTiempo**.
 
-## Qué hace
+[![Compilar APK](https://github.com/Zabletmist/GestorTiempo/actions/workflows/build.yml/badge.svg)](https://github.com/Zabletmist/GestorTiempo/actions/workflows/build.yml)
 
-- **Tiempo:** registra horas y minutos de cualquier día (hoy, ayer u otra fecha), con edición y borrado con "Deshacer".
-- **Cronómetro:** cuenta la salida aunque cierres la app y la guarda al terminar. También se controla desde el widget.
-- **Meta mensual:** barra de progreso y cálculo de cuánto hacer en cada salida según los días que elijas.
-- **Cursos bíblicos** por mes y **resumen** para copiar o compartir.
-- **Revisitas:** nombre, dirección, nota general, próxima visita y estudio bíblico, con **historial de visitas** (cada visita tiene su fecha y su propia nota), panel de atrasadas / hoy / próximas, búsqueda (nombre, dirección y nota) y filtros: Todas, Pendientes, Atrasadas, Hoy, Estudios y Sin fecha.
-- **Progreso:** año de servicio (septiembre a agosto), gráfica por mes y comparación con el mes anterior.
-- **Recordatorio** de fin de mes, **tema** oscuro / claro / del sistema y **tamaño de letra** ajustable.
-- **Respaldo:** exportar e importar todos los datos (incluido el historial de visitas) en un archivo de texto.
+## Funciones
 
-## Datos
+- Registro de tiempo por fecha, con edición, eliminación y opción para deshacer.
+- Cronómetro de salida que conserva su estado al cerrar la aplicación.
+- Meta mensual y cálculo orientativo del tiempo necesario por salida.
+- Recuento mensual de cursos bíblicos y resumen para copiar o compartir.
+- Revisitas con datos de contacto, próxima visita, estudios e historial de encuentros.
+- Búsqueda y filtros para organizar las revisitas.
+- Progreso mensual y anual, con opción de año de servicio o año natural.
+- Widget de resumen y recordatorio opcional para el último día del mes.
+- Tema oscuro, claro o del sistema y tamaño de texto ajustable.
+- Exportación e importación manual de datos.
 
-Todo se guarda en una base de datos Room privada de la app (sin JSON), versión 3 (migraciones 1 → 2 y 2 → 3, sin
-borrado destructivo). Las visitas viven en la tabla `visitas`, con clave foránea a `revisitas` y `ON DELETE CASCADE`;
-por eso las revisitas se guardan con `@Upsert`/`UPDATE` y nunca con `INSERT OR REPLACE`, que borraría el historial.
+## Descargar e instalar
 
-El respaldo manual es un archivo de texto (`GESTOR-TIEMPO 2`, una línea por dato: `R` registro, `C` cursos,
-`V;id;…` revisita, `H;idRevisita;fecha;nota` visita, `A` ajuste). Se siguen aceptando los respaldos `GESTOR-TIEMPO 1`:
-la «última visita» de cada revisita pasa a ser una entrada del historial sin nota. Una versión desconocida se rechaza.
-Al importar se valida cada línea antes de tocar la base, se muestra un resumen y se reemplazan los datos dentro de una
-transacción (primero los contactos, después sus visitas); un archivo vacío, dañado o a medias no borra nada.
+La compilación actual del proyecto está configurada como **1.2** (`versionCode 3`). El repositorio todavía no tiene una publicación en GitHub Releases; el APK se obtiene del artefacto de GitHub Actions:
 
-El archivo de respaldo no está cifrado y puede contener nombres, direcciones y notas de revisitas. Guárdalo
-en una ubicación privada y evita compartirlo públicamente.
+1. Abre [GitHub Actions](https://github.com/Zabletmist/GestorTiempo/actions).
+2. Selecciona la ejecución correcta de **Compilar APK**.
+3. Descarga el artefacto `GestorTiempo-APK`, extráelo e instala el APK.
 
-## Arquitectura
+La aplicación requiere Android 8.0 (API 26) o posterior. Para actualizar una instalación existente, conserva la misma clave de firma; no desinstales la aplicación antes de actualizar si necesitas mantener sus datos.
 
-Tres capas; cada regla vive en un solo lugar:
+## Desarrollo
 
-- `dominio/` — lógica pura de Kotlin, sin Android: formato (`Formato`), progreso del año (`Progreso`), meta y
-  salidas restantes (`Meta`), texto del resumen (`Resumen`), próximo recordatorio (`Recordatorios`),
-  ajustes (`Modelos`, `AjustesMapa`) y los límites de datos (`Limites`). Es lo que se prueba.
-- `data/` — entidades, DAO y base Room, `AjustesPrefs` (preferencias y cronómetro) y `Respaldo` (formato de texto).
-- `ui/` — pantallas Compose. `MainViewModel` solo coordina; `Inicio*`, `HojaTiempo`, `Ajustes`, `Revisitas`,
-  `Progreso`, `Raiz`, `Tema` y `Util` (componentes compartidos).
-- `Recordatorio.kt` y `ResumenWidget.kt` — notificación de fin de mes y widget.
+El proyecto utiliza Kotlin, Jetpack Compose, Material 3, Room, SharedPreferences, JUnit 4 y Gradle. Requiere JDK 17, Android SDK 35 y Gradle 8.9.
 
-Para cambiar un límite (por ejemplo, el máximo de horas de meta) se edita `dominio/Limites.kt`: la interfaz,
-el respaldo y el ViewModel lo usan desde ahí.
+Desde un entorno que tenga Android SDK y Gradle 8.9 configurados:
 
-## Pruebas
+```bash
+gradle testDebugUnitTest
+gradle assembleDebug
+```
 
-`gradle testDebugUnitTest` ejecuta las pruebas de `app/src/test` (formato, progreso, meta, recordatorio,
-ajustes, respaldo v1/v2, visitas, panel de revisitas, papelera del Deshacer y texto de la migración). En GitHub Actions el trabajo `build` depende de que `pruebas` termine correctamente;
-el informe queda como artefacto.
+El repositorio no incluye Gradle Wrapper (`gradlew`); por eso los comandos anteriores requieren una instalación local de Gradle. La compilación automatizada está definida en [`.github/workflows/build.yml`](.github/workflows/build.yml).
 
-## Compilar
+## Documentación técnica
 
-GitHub Actions compila un APK debug al hacer `push` a `main` (o con **Run workflow**). El APK queda en el
-artefacto de la ejecución. En local: JDK 17 y Gradle 8.9, `gradle assembleDebug`.
+- [Arquitectura y estructura del código](docs/ARQUITECTURA.md)
+- [Datos, privacidad y respaldos](docs/DATOS-Y-RESPALDOS.md)
+- [Compilación, pruebas y publicación](docs/COMPILACION-Y-PUBLICACION.md)
 
-## Firma del APK
+## Privacidad
 
-Para que cada versión nueva se instale **encima** de la anterior (sin desinstalar ni perder datos) todos los APK
-deben ir firmados con la misma llave. La llave no está en el repositorio: se guarda como secretos de GitHub
-(`KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD`) y el workflow la usa al compilar. Antes
-de compilar, el workflow exige los cuatro secretos y valida que la keystore pueda abrirse con el alias indicado;
-si falta un secreto o la validación falla, el proceso se detiene y no genera un APK con una firma temporal.
-Guarda una copia de la keystore fuera de GitHub: si se pierde, las actualizaciones futuras no se podrán instalar
-sobre las anteriores.
+La aplicación no solicita el permiso `INTERNET` ni utiliza un servidor o una cuenta propia. Los datos principales se guardan localmente, pero el manifiesto permite las copias de seguridad de Android (`allowBackup=true`): el sistema podría incluir datos de la aplicación en un respaldo automático o en una transferencia entre dispositivos, según la configuración del dispositivo. Consulta [Datos, privacidad y respaldos](docs/DATOS-Y-RESPALDOS.md).
 
-## Identificadores
+El respaldo manual se exporta como texto sin cifrar. Puede contener nombres, direcciones y notas privadas; guárdalo en una ubicación protegida.
 
-- Application ID: `com.zabletmist.gestortiempo`
-- SDK mínimo: Android 8.0 (API 26)
+## Ayuda
+
+Para informar de errores o proponer mejoras, utiliza [GitHub Issues](https://github.com/Zabletmist/GestorTiempo/issues).
+
+## Licencia
+
+El código original de este proyecto se distribuye bajo [Apache License 2.0](LICENSE). La licencia permite utilizar, modificar y redistribuir el proyecto bajo sus condiciones; no obliga a publicar las modificaciones de una versión derivada.
+
+Las dependencias y recursos de terceros conservan sus propias licencias.
+
+## Autoría y alcance
+
+Desarrollo: **Zabletmist**. Titular del copyright del código original: **Abner Suárez Gálvez**.
+
+Mi Predicación es un proyecto independiente. No es una aplicación oficial ni está afiliada, respaldada o patrocinada por Watch Tower Bible and Tract Society of Pennsylvania.
