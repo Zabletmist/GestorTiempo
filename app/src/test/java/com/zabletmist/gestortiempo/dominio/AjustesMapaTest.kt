@@ -5,7 +5,7 @@ import org.junit.Test
 
 class AjustesMapaTest {
     @Test fun idaYVueltaConservaLosAjustes() {
-        val a = Ajustes("Ana", 50, setOf(2, 4, 6), true, 2, 1)
+        val a = Ajustes("Ana", 50, setOf(2, 4, 6), true, 2, 1, anioEnero = true)
         assertEquals(a, Ajustes().conMapa(a.aMapa()))
     }
 

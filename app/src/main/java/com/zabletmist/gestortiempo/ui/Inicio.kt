@@ -63,6 +63,7 @@ fun PestanaInicio(vm: MainViewModel, snack: SnackbarHostState) {
     val estado by vm.estado.collectAsStateWithLifecycle()
     val inicio by vm.inicioCronometro.collectAsStateWithLifecycle()
     val pedirTerminar by vm.pedirTerminar.collectAsStateWithLifecycle()
+    val primerMes by vm.primerMes.collectAsStateWithLifecycle()
     val contexto = LocalContext.current
     val scope = rememberCoroutineScope()
     var editor by remember { mutableStateOf<Editor?>(null) }
@@ -109,6 +110,7 @@ fun PestanaInicio(vm: MainViewModel, snack: SnackbarHostState) {
                 SelectorTitulo(
                     texto = remember(estado.mes) { nombreMes(estado.mes).replaceFirstChar { it.uppercase() } },
                     puedeAvanzar = !estado.esMesActual,
+                    puedeRetroceder = estado.mes > primerMes,
                     onAnterior = vm::mesAnterior,
                     onSiguiente = vm::mesSiguiente,
                 )

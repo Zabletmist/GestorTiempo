@@ -75,6 +75,10 @@ interface GestorDao {
     @Query("SELECT * FROM registros WHERE fecha BETWEEN :desde AND :hasta ORDER BY fecha DESC, id DESC")
     fun registros(desde: Long, hasta: Long): Flow<List<Registro>>
 
+    /** Fecha (epochDay) del registro más antiguo, o null si no hay ninguno. */
+    @Query("SELECT MIN(fecha) FROM registros")
+    fun primerRegistro(): Flow<Long?>
+
     @Query("SELECT COALESCE(SUM(minutos), 0) FROM registros WHERE fecha BETWEEN :desde AND :hasta")
     suspend fun total(desde: Long, hasta: Long): Int
 

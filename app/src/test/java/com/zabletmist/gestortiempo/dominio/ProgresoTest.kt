@@ -72,4 +72,13 @@ class ProgresoTest {
         val p = calcularProgreso(2026, emptyList(), emptyList(), LocalDate.of(2026, 3, 10))
         assertNull(p.comparacion)
     }
+
+    @Test fun anioCalendarioVaDeEneroADiciembre() {
+        val p = calcularProgreso(2026, emptyList(), emptyList(), LocalDate.of(2026, 3, 10), iniciaEnero = true)
+        assertEquals(YearMonth.of(2026, 1), p.meses.first().mes)
+        assertEquals(YearMonth.of(2026, 12), p.meses.last().mes)
+        assertEquals(2026, anioDe(YearMonth.of(2026, 9), true))
+        assertEquals(2027, anioDe(YearMonth.of(2026, 9), false))
+        assertEquals(YearMonth.of(2025, 9), inicioAnio(2026, false))
+    }
 }

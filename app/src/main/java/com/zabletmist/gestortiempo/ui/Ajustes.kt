@@ -63,6 +63,7 @@ fun HojaAjustes(
     val scope = rememberCoroutineScope()
     var nombre by remember { mutableStateOf(ajustes.nombre) }
     var pendiente by remember { mutableStateOf<Respaldo.Datos?>(null) }
+    var panel by remember { mutableStateOf(0) } // 0 = ninguno, 1 = Acerca de, 2 = Consejos
 
     val lanzadorPermiso = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
         if (ok) vm.ponerRecordatorio(true)
@@ -172,6 +173,19 @@ fun HojaAjustes(
             )
 
             Spacer(Modifier.height(24.dp))
+            Etiqueta("Año en Progreso")
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                ChipOpcion("Sept. a agosto", !ajustes.anioEnero) { vm.ponerAnioEnero(false) }
+                ChipOpcion("Enero a diciembre", ajustes.anioEnero) { vm.ponerAnioEnero(true) }
+            }
+            Text(
+                "Cómo se agrupan los meses en la pestaña Progreso. Tus datos no cambian.",
+                color = P.tenue,
+                style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.padding(top = 4.dp),
+            )
+
+            Spacer(Modifier.height(24.dp))
             Etiqueta("Meta de horas al mes")
             FilaAjuste(
                 etiqueta = "Horas",
@@ -240,6 +254,18 @@ fun HojaAjustes(
                 ) { Text("Importar", fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = P.acento) }
             }
 
+            Spacer(Modifier.height(16.dp))
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedButton(
+                    onClick = { panel = 1 },
+                    shape = RoundedCornerShape(14.dp),
+                ) { Text("Acerca de", fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = P.acento) }
+                OutlinedButton(
+                    onClick = { panel = 2 },
+                    shape = RoundedCornerShape(14.dp),
+                ) { Text("Consejos", fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = P.acento) }
+            }
+
             Spacer(Modifier.height(28.dp))
             Button(
                 onClick = onCerrar,
@@ -248,6 +274,11 @@ fun HojaAjustes(
                 colors = ButtonDefaults.buttonColors(containerColor = P.morado, contentColor = Color.White),
             ) { Text("Listo", fontWeight = FontWeight.Bold, fontSize = 20.sp) }
         }
+    }
+
+    when (panel) {
+        1 -> HojaAcerca(onCerrar = { panel = 0 })
+        2 -> HojaConsejos(onCerrar = { panel = 0 })
     }
 
     pendiente?.let { datos ->

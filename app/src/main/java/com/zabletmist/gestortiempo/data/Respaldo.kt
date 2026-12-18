@@ -99,7 +99,7 @@ object Respaldo {
         }
         "tamano" -> valor.toIntOrNull()?.takeIf { it in 0 until Limites.NIVELES_TAMANO }?.toString()
         "tema" -> valor.toIntOrNull()?.takeIf { it in 0 until Limites.NIVELES_TEMA }?.toString()
-        "recordatorio" -> valor.takeIf { it == "true" || it == "false" }
+        "recordatorio", "anioEnero" -> valor.takeIf { it == "true" || it == "false" }
         else -> null
     }
 

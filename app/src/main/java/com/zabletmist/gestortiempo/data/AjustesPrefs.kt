@@ -20,6 +20,7 @@ class AjustesPrefs(contexto: Context) {
         recordatorio = prefs.getBoolean(RECORDATORIO, false),
         tamano = prefs.getInt(TAMANO, 0).coerceIn(0, Limites.NIVELES_TAMANO - 1),
         tema = prefs.getInt(TEMA, 0).coerceIn(0, Limites.NIVELES_TEMA - 1),
+        anioEnero = prefs.getBoolean(ANIO_ENERO, false),
     )
 
     fun guardar(a: Ajustes) {
@@ -30,6 +31,7 @@ class AjustesPrefs(contexto: Context) {
             .putBoolean(RECORDATORIO, a.recordatorio)
             .putInt(TAMANO, a.tamano)
             .putInt(TEMA, a.tema)
+            .putBoolean(ANIO_ENERO, a.anioEnero)
             .apply()
     }
 
@@ -50,6 +52,7 @@ class AjustesPrefs(contexto: Context) {
         const val RECORDATORIO = "recordatorio"
         const val TAMANO = "tamano"
         const val TEMA = "tema"
+        const val ANIO_ENERO = "anio_enero"
         const val INICIO = "inicio"
     }
 }

@@ -11,6 +11,7 @@ data class Ajustes(
     val recordatorio: Boolean = false,
     val tamano: Int = 0, // índice del tamaño de letra
     val tema: Int = 0, // 0 = oscuro, 1 = claro, 2 = sistema
+    val anioEnero: Boolean = false, // false: año de servicio (sep-ago); true: enero-diciembre
 )
 
 /** Lo que necesita la actividad raíz: tema y tamaño de letra, nada más. */

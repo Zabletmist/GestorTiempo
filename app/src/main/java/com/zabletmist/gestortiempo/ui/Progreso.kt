@@ -37,7 +37,8 @@ import java.time.YearMonth
 fun PestanaProgreso(vm: MainViewModel) {
     val p by vm.progreso.collectAsStateWithLifecycle()
     val actual = YearMonth.now()
-    val esAnioActual = p.anio == anioServicio(actual)
+    val esAnioActual = p.anio == anioDe(actual, p.iniciaEnero)
+    val primerMes by vm.primerMes.collectAsStateWithLifecycle()
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -52,8 +53,9 @@ fun PestanaProgreso(vm: MainViewModel) {
         }
         item {
             SelectorTitulo(
-                texto = "Año de servicio ${p.anio}",
+                texto = if (p.iniciaEnero) "Año ${p.anio}" else "Año de servicio ${p.anio}",
                 puedeAvanzar = !esAnioActual,
+                puedeRetroceder = p.anio > anioDe(primerMes, p.iniciaEnero),
                 onAnterior = vm::anioAnterior,
                 onSiguiente = vm::anioSiguiente,
             )
@@ -69,7 +71,7 @@ fun PestanaProgreso(vm: MainViewModel) {
                 modifier = Modifier.padding(top = 4.dp),
             )
         }
-        val visibles = p.meses.filter { it.mes <= actual }
+        val visibles = p.meses.filter { it.mes <= actual && it.mes >= primerMes }
         items(visibles, key = { it.mes.toString() }) { m ->
             val indice = p.meses.indexOf(m)
             val anterior = p.meses.getOrNull(indice - 1)

@@ -20,7 +20,8 @@ import com.zabletmist.gestortiempo.dominio.Estado
 import com.zabletmist.gestortiempo.dominio.Limites
 import com.zabletmist.gestortiempo.dominio.Progreso
 import com.zabletmist.gestortiempo.dominio.aMapa
-import com.zabletmist.gestortiempo.dominio.anioServicio
+import com.zabletmist.gestortiempo.dominio.anioDe
+import com.zabletmist.gestortiempo.dominio.inicioAnio
 import com.zabletmist.gestortiempo.dominio.apariencia
 import com.zabletmist.gestortiempo.dominio.calentarFormatos
 import com.zabletmist.gestortiempo.dominio.calcularProgreso
@@ -56,7 +57,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val mes = MutableStateFlow(YearMonth.now())
     private val ajustes = MutableStateFlow(prefs.leer())
     private val _inicio = MutableStateFlow(prefs.inicioCronometro)
-    private val anio = MutableStateFlow(anioServicio(YearMonth.now()))
+    private val anio = MutableStateFlow(anioDe(YearMonth.now(), ajustes.value.anioEnero))
     private val _pedirTerminar = MutableStateFlow(false)
     private val _hoy = MutableStateFlow(LocalDate.now().toEpochDay())
     private val cursosMutex = Mutex()
@@ -115,23 +116,30 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** Historial de una revisita, el más reciente primero. */
     fun visitasDe(revisitaId: Long): Flow<List<Visita>> = dao.visitasDe(revisitaId)
 
+    /** Mes del registro más antiguo (o el actual si no hay ninguno): no tiene sentido retroceder más allá. */
+    val primerMes: StateFlow<YearMonth> = dao.primerRegistro()
+        .map { dia -> dia?.let { minOf(YearMonth.from(LocalDate.ofEpochDay(it)), YearMonth.now()) } ?: YearMonth.now() }
+        .distinctUntilChanged()
+        .stateIn(viewModelScope, SharingStarted.Eagerly, YearMonth.now())
+
     @OptIn(ExperimentalCoroutinesApi::class)
-    val progreso: StateFlow<Progreso> = anio.flatMapLatest { a ->
+    val progreso: StateFlow<Progreso> = combine(anio, ajustes.map { it.anioEnero }.distinctUntilChanged()) { a, enero -> a to enero }
+        .flatMapLatest { (a, enero) ->
         val pasado = YearMonth.now().minusMonths(1)
+        val inicio = inicioAnio(a, enero)
         combine(
-            dao.registros(
-                YearMonth.of(a - 1, 9).atDay(1).toEpochDay(),
-                YearMonth.of(a, 8).atEndOfMonth().toEpochDay(),
-            ),
+            dao.registros(inicio.atDay(1).toEpochDay(), inicio.plusMonths(11).atEndOfMonth().toEpochDay()),
             dao.registros(pasado.atDay(1).toEpochDay(), pasado.atEndOfMonth().toEpochDay()),
-        ) { regs, prev -> calcularProgreso(a, regs, prev) }
+        ) { regs, prev -> calcularProgreso(a, regs, prev, iniciaEnero = enero) }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), Progreso())
 
     private fun refrescarWidget() = ResumenWidget.actualizar(getApplication())
 
     // ---- Navegación entre meses y años ----
 
-    fun mesAnterior() { mes.value = mes.value.minusMonths(1) }
+    fun mesAnterior() {
+        if (mes.value > primerMes.value) mes.value = mes.value.minusMonths(1)
+    }
 
     fun mesSiguiente() {
         if (mes.value < YearMonth.now()) mes.value = mes.value.plusMonths(1)
@@ -139,10 +147,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun irAMes(m: YearMonth) { mes.value = m }
 
-    fun anioAnterior() { anio.value = anio.value - 1 }
+    fun anioAnterior() {
+        if (anio.value > anioDe(primerMes.value, ajustes.value.anioEnero)) anio.value = anio.value - 1
+    }
 
     fun anioSiguiente() {
-        if (anio.value < anioServicio(YearMonth.now())) anio.value = anio.value + 1
+        if (anio.value < anioDe(YearMonth.now(), ajustes.value.anioEnero)) anio.value = anio.value + 1
     }
 
     /** Al volver a la app: recarga el cronómetro y, si cambió el mes, pasa al mes nuevo. */
@@ -293,6 +303,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun ponerTema(tema: Int) =
         cambiarAjustes(ajustes.value.copy(tema = tema.coerceIn(0, Limites.NIVELES_TEMA - 1)))
+
+    fun ponerAnioEnero(enero: Boolean) {
+        if (enero == ajustes.value.anioEnero) return
+        anio.value = anioDe(YearMonth.now(), enero)
+        cambiarAjustes(ajustes.value.copy(anioEnero = enero))
+    }
 
     fun ponerRecordatorio(activo: Boolean) {
         cambiarAjustes(ajustes.value.copy(recordatorio = activo))

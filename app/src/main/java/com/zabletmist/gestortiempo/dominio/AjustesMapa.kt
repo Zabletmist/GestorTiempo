@@ -8,6 +8,7 @@ internal fun Ajustes.aMapa(): Map<String, String> = mapOf(
     "tamano" to tamano.toString(),
     "tema" to tema.toString(),
     "recordatorio" to recordatorio.toString(),
+    "anioEnero" to anioEnero.toString(),
 )
 
 /**
@@ -23,4 +24,5 @@ internal fun Ajustes.conMapa(mapa: Map<String, String>): Ajustes = copy(
     tamano = mapa["tamano"]?.toIntOrNull()?.coerceIn(0, Limites.NIVELES_TAMANO - 1) ?: tamano,
     tema = mapa["tema"]?.toIntOrNull()?.coerceIn(0, Limites.NIVELES_TEMA - 1) ?: tema,
     recordatorio = mapa["recordatorio"]?.let { it == "true" } ?: recordatorio,
+    anioEnero = mapa["anioEnero"]?.let { it == "true" } ?: anioEnero,
 )

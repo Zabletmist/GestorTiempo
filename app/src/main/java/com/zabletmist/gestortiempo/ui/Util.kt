@@ -119,6 +119,7 @@ internal fun Etiqueta(texto: String) {
 internal fun SelectorTitulo(
     texto: String,
     puedeAvanzar: Boolean,
+    puedeRetroceder: Boolean = true,
     onAnterior: () -> Unit,
     onSiguiente: () -> Unit,
 ) {
@@ -129,8 +130,14 @@ internal fun SelectorTitulo(
     ) {
         IconButton(
             onClick = onAnterior,
+            enabled = puedeRetroceder,
             modifier = Modifier.size(52.dp),
-            colors = IconButtonDefaults.iconButtonColors(containerColor = P.superficie, contentColor = P.texto),
+            colors = IconButtonDefaults.iconButtonColors(
+                containerColor = P.superficie,
+                contentColor = P.texto,
+                disabledContainerColor = P.superficie,
+                disabledContentColor = P.tenue.copy(alpha = 0.4f),
+            ),
         ) { Icon(Icons.Default.KeyboardArrowLeft, contentDescription = "Anterior", modifier = Modifier.size(30.dp)) }
         Text(
             texto,
